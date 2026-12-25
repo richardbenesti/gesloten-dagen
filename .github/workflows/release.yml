@@ -23,4 +23,4 @@ jobs:
             echo "v$version is already released."
             exit 0
           fi
-          gh release create "v$version" dist/*.zip dist/version.txt --target "$GITHUB_SHA" --title "v$version" --generate-notes --latest
+          gh release create "v$version" dist/*.zip dist/version.txt dist/changelog.txt --target "$GITHUB_SHA" --title "v$version" --notes-file dist/changelog.txt --latest

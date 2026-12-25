@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs the tests and makes dist/gesloten-dagen-<version>.zip and dist/version.txt.
+# Runs the tests and makes the zip, version.txt and changelog.txt in dist/.
 set -euo pipefail
 cd "$(dirname "$0")"
 slug=gesloten-dagen
@@ -13,4 +13,15 @@ mkdir -p "dist/$slug"
 cp "$slug.php" "dist/$slug/"
 (cd dist && zip -qr "$slug-$version.zip" "$slug" && rm -r "$slug")
 echo "$version" > dist/version.txt
+# The changelog entry of this version: title, then one "- " line per item (tags removed, wrapped lines joined)
+awk -v start=" * v$version " '
+  index($0, start) == 1 { on = 1; print substr($0, 4); print ""; next }
+  !on { next }
+  /^ \*[ \r]*$/ { exit }
+  { sub(/^ \* */, ""); sub(/\r$/, "") }
+  /^\[[A-Z]+\]/ { if (item) print "- " item; sub(/^\[[A-Z]+\] */, ""); item = $0; next }
+  { item = item " " $0 }
+  END { if (item) print "- " item }
+' "$slug.php" > dist/changelog.txt
+grep -q "^- " dist/changelog.txt || { echo "The v$version changelog entry has no [TAG] items."; exit 1; }
 echo "Built dist/$slug-$version.zip"

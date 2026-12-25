@@ -23,7 +23,7 @@ function add_filter( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; }
 function remove_action() {}
 function add_settings_error( $a, $b, $m ) { $GLOBALS['errors'][] = $m; }
 function esc_url( $s ) { return esc_html( $s ); }
-function get_site_transient() { return false; }
+function get_site_transient() { return $GLOBALS['transient'] ?? false; }
 function wp_remote_get( $u ) { $GLOBALS['url'] = $u; return $GLOBALS['http']; }
 function is_wp_error( $r ) { return null === $r; }
 function wp_remote_retrieve_response_code( $r ) { return $r[0]; }
@@ -114,6 +114,16 @@ ok( 'other plugins untouched', $C::check_update( false, array(), 'other/other.ph
 foreach ( array( null, array( 404, 'Not Found' ), array( 200, '../evil' ), array( 200, '' ) ) as $http ) ok( 'bad update answer', $C::check_update( false, array(), $file ), false );
 ok( 'details other plugin', $C::update_details( false, 'plugin_information', (object) array( 'slug' => 'x' ) ), false );
 ok( 'details', $C::update_details( false, 'plugin_information', (object) array( 'slug' => 'gesloten-dagen' ) )->slug, 'gesloten-dagen' );
+// Changelog in the details popup
+function changelog() { return Gesloten_Dagen::update_details( false, 'plugin_information', (object) array( 'slug' => 'gesloten-dagen' ) )->sections['changelog']; }
+$http = array( 200, "v9.8.7 - Titel\n\n- Een <b>\n- Twee\n" );
+$url = ''; ok( 'no version, only the link', array( strpos( changelog(), '<p><a ' ), $url ), array( 0, '' ) );
+foreach ( array( 'response', 'no_update' ) as $key ) {
+    $transient = (object) array( $key => array( $file => (object) array( 'new_version' => '9.8.7' ) ) );
+    ok( "changelog shown ($key)", strpos( changelog(), '<h4>v9.8.7 - Titel</h4><ul><li>Een &lt;b&gt;</li><li>Twee</li></ul><p><a ' ), 0 );
+}
+ok( 'changelog url', $url, 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/changelog.txt' );
+foreach ( array( null, array( 404, 'Not Found' ) ) as $http ) ok( 'changelog missing, only the link', strpos( changelog(), '<p><a ' ), 0 );
 
 if ( in_array( '--dump', $argv, true ) ) {
     save( array( array( 'start' => '2026-12-25', 'name' => "Kerst & 'co" ) ) );
