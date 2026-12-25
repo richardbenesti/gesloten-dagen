@@ -67,8 +67,9 @@
  *            .exfd_modal_click with the order buttons
  *   [FIX]    Order method popup and floating cart (exfd-) are hidden
  *
- * v3.0.2 - Plugin icon
+ * v3.0.2 - Plugin icon and settings link
  *   [NEW]    Icon on the WordPress updates page (loaded from GitHub)
+ *   [NEW]    "Instellingen" link on the plugins page
  *
  * ============================================================================
  */
@@ -246,6 +247,9 @@ class Gesloten_Dagen {
             return;
         }
 
+        // [v3.0.2] After the WooCommerce check: the settings page is in its menu
+        add_filter( 'plugin_action_links_' . self::SLUG . '/' . self::SLUG . '.php', array( __CLASS__, 'settings_link' ) );
+
         // [v2.3] Alcohol age verification (runs on ALL days, not just closed days)
         $settings = self::get_settings();
         if ( ! empty( $settings['alcohol_check'] ) ) {
@@ -295,7 +299,7 @@ class Gesloten_Dagen {
             'slug'    => self::SLUG,
             'version' => $version,
             'url'     => self::REPO_URL,
-            // [v3.0.2] PNG, because GitHub does not serve SVG files as images
+            // [v3.0.2] Shown on Dashboard > Updates
             'icons'   => array( 'default' => 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/assets/icon-256x256.png' ),
             'package' => self::REPO_URL . '/releases/download/v' . $version . '/' . self::SLUG . '-' . $version . '.zip',
         );
@@ -648,6 +652,13 @@ class Gesloten_Dagen {
             'gesloten-dagen',
             array( __CLASS__, 'render_settings_page' )
         );
+    }
+
+    /** Link on the plugins page, before "Deactivate". */
+    public static function settings_link( $links ) {
+        if ( ! current_user_can( 'manage_woocommerce' ) ) return $links;
+        $url = admin_url( 'admin.php?page=gesloten-dagen' );
+        return array( 'settings' => '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Instellingen', 'gesloten-dagen' ) . '</a>' ) + $links;
     }
 
     public static function register_settings() {
