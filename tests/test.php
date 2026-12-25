@@ -100,6 +100,9 @@ foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_dec
 $file = 'gesloten-dagen/gesloten-dagen.php';
 $http = array( 200, "9.8.7\n" ); $u = $C::check_update( false, array(), $file );
 ok( 'update zip', $u['package'], 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/gesloten-dagen-9.8.7.zip' );
+$icon = 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/';
+ok( 'update icon url', strpos( $u['icons']['default'], $icon ), 0 );
+ok( 'update icon file', array_slice( getimagesize( dirname( __DIR__ ) . '/' . substr( $u['icons']['default'], strlen( $icon ) ) ), 0, 3 ), array( 256, 256, IMAGETYPE_PNG ) );
 ok( 'other plugins untouched', $C::check_update( false, array(), 'other/other.php' ), false );
 foreach ( array( null, array( 404, 'Not Found' ), array( 200, '../evil' ), array( 200, '' ) ) as $http ) ok( 'bad update answer', $C::check_update( false, array(), $file ), false );
 ok( 'details other plugin', $C::update_details( false, 'plugin_information', (object) array( 'slug' => 'x' ) ), false );

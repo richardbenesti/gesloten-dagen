@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.1
+ * Version: 3.0.2
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -66,6 +66,9 @@
  *   [FIX]    Dish names stay visible (not clickable); they share the class
  *            .exfd_modal_click with the order buttons
  *   [FIX]    Order method popup and floating cart (exfd-) are hidden
+ *
+ * v3.0.2 - Plugin icon
+ *   [NEW]    Icon on the WordPress updates page (loaded from GitHub)
  *
  * ============================================================================
  */
@@ -292,6 +295,8 @@ class Gesloten_Dagen {
             'slug'    => self::SLUG,
             'version' => $version,
             'url'     => self::REPO_URL,
+            // [v3.0.2] PNG, because GitHub does not serve SVG files as images
+            'icons'   => array( 'default' => 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/assets/icon-256x256.png' ),
             'package' => self::REPO_URL . '/releases/download/v' . $version . '/' . self::SLUG . '-' . $version . '.zip',
         );
     }
