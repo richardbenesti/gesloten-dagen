@@ -4,7 +4,7 @@ WordPress plugin that blocks WooCommerce orders on fixed closed weekdays and on 
 
 ## Releasing a new version
 
-1. Change `gesloten-dagen.php` on a branch. Raise `Version:` at the top and add a `vX.Y.Z` entry to the changelog in the same file.
+1. Change `gesloten-dagen.php` on a branch. Raise `Version:` at the top and add a `vX.Y.Z` entry to the changelog in the same file, in Dutch: it becomes the release notes and shows in WordPress under "View details".
 2. Add a check to `tests/test.php` for what changed and run `./build.sh`.
 3. Open a pull request. Merging it to `main` releases the new version automatically.
 4. In WordPress, go to Dashboard > Updates, click "Check again" and update the plugin.
@@ -19,5 +19,5 @@ Download the zip of an older version from Releases, then Plugins > Add Plugin > 
 
 - `closure()` and `is_closed_on()` decide if a date is closed. Everything else uses them.
 - The server blocks orders. The script in the footer only corrects the banner and buttons on cached pages.
-- `check_update()` reads `version.txt` from the latest release. The repository must stay public for this to work.
+- `check_update()` reads `version.txt` from the latest release and the details popup reads `changelog.txt`; `build.sh` makes both. The repository must stay public for this to work.
 - The icon on the updates page is `assets/icon-256x256.png` on `main`, made from `assets/icon.svg`. Keep the file name: installed versions link to it.

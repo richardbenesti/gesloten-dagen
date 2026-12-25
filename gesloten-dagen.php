@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.2
+ * Version: 3.0.3
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -70,6 +70,9 @@
  * v3.0.2 - Plugin icon and settings link
  *   [NEW]    Icon on the WordPress updates page (loaded from GitHub)
  *   [NEW]    "Instellingen" link on the plugins page
+ *
+ * v3.0.3 - Wijzigingen zichtbaar in WordPress
+ *   [NEW]    "Details bekijken" toont wat er in de nieuwste versie is gewijzigd
  *
  * ============================================================================
  */
@@ -311,7 +314,8 @@ class Gesloten_Dagen {
 
         $updates = get_site_transient( 'update_plugins' );
         $file    = self::SLUG . '/' . self::SLUG . '.php';
-        $version = isset( $updates->response[ $file ]->new_version ) ? $updates->response[ $file ]->new_version : '';
+        $item    = $updates->response[ $file ] ?? $updates->no_update[ $file ] ?? null;
+        $version = $item->new_version ?? '';
         return (object) array(
             'name'     => 'Gesloten Dagen voor WooCommerce',
             'slug'     => self::SLUG,
@@ -319,9 +323,24 @@ class Gesloten_Dagen {
             'author'   => 'Richard Benesti',
             'homepage' => self::REPO_URL,
             'sections' => array(
-                'changelog' => '<p><a href="' . esc_url( self::REPO_URL . '/releases' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Bekijk de wijzigingen op GitHub', 'gesloten-dagen' ) . '</a></p>',
+                'changelog' => self::changelog_html( $version ) . '<p><a href="' . esc_url( self::REPO_URL . '/releases' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Bekijk de wijzigingen op GitHub', 'gesloten-dagen' ) . '</a></p>',
             ),
         );
+    }
+
+    /** [v3.0.3] The changelog.txt that build.sh adds to the release: a title and "- " lines. */
+    private static function changelog_html( $version ) {
+        if ( '' === $version ) return '';
+        $response = wp_remote_get( self::REPO_URL . '/releases/download/v' . $version . '/changelog.txt', array( 'timeout' => 5 ) );
+        if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) return '';
+
+        $title = '';
+        $items = '';
+        foreach ( explode( "\n", trim( wp_remote_retrieve_body( $response ) ) ) as $line ) {
+            if ( 0 === strpos( $line, '- ' ) ) $items .= '<li>' . esc_html( substr( $line, 2 ) ) . '</li>';
+            elseif ( '' !== trim( $line ) )    $title .= '<h4>' . esc_html( trim( $line ) ) . '</h4>';
+        }
+        return $title . ( $items ? '<ul>' . $items . '</ul>' : '' );
     }
 
     // =========================================================================
