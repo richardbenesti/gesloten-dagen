@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.4
+ * Version: 3.0.5
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -78,6 +78,12 @@
  *   [FIX]    De vaste balk onderaan op mobiel (winkelwagen, afrekenen, mijn
  *            bestellingen) is verborgen op gesloten dagen
  *   [NEW]    WordPress toont dat de plugin is getest met versie 7.2
+ *
+ * v3.0.5 - Menu en winkelwagen op gesloten dagen
+ *   [FIX]    De gesloten-melding valt op mobiel niet meer over het geopende menu
+ *   [CHANGE] Links naar winkelwagen en afrekenen in het menu worden niet meer
+ *            grijs gemaakt
+ *   [FIX]    Het winkelwagen-icoon bovenaan is verborgen op gesloten dagen
  *
  * ============================================================================
  */
@@ -461,7 +467,8 @@ class Gesloten_Dagen {
             #exwf-floating-cart, .wf-cart-float, .exwf-cart-bottom,
             .exwf-sticky-cart,
             .exfd-shopping-cart, .exfd-cart-parent,
-            .exwf-mbnav
+            .exwf-mbnav,
+            #et-top-navigation .et-cart-info
             { display: none !important; }
 
             /* Hide delivery/pickup popup */
@@ -473,11 +480,6 @@ class Gesloten_Dagen {
             /* Hide single product add-to-cart */
             .single-product .cart, .single-product form.cart
             { display: none !important; }
-
-            /* Grey out checkout/cart nav links */
-            .menu-item a[href*="afrekenen"], .menu-item a[href*="checkout"],
-            .menu-item a[href*="winkelmand"], .menu-item a[href*="cart"]
-            { opacity: 0.3; pointer-events: none; }
         ';
     }
 
@@ -494,7 +496,7 @@ class Gesloten_Dagen {
                 font-weight: 700;
                 line-height: 1.5;
                 position: relative;
-                z-index: 99999;
+                z-index: 1; /* [v3.0.5] Below the header, so the open mobile menu covers it */
                 box-shadow: 0 2px 8px rgba(0,0,0,0.15);
             }
             .gesloten-dagen-closed-banner .gesloten-dagen-sub {
