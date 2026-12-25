@@ -95,8 +95,11 @@ function css_for( $css, $selector ) {
 }
 preg_match( '/s\.textContent = (".*");/', out( 'cache_safe_js' ), $m );
 foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_decode( $m[1] ) ) as $from => $css ) {
+    preg_match( '/z-index: *(\d+)/', css_for( $css, '.gesloten-dagen-closed-banner' ), $z );
+    ok( "banner below the open menu ($from)", $z[1] ?? '', '1' );
+    ok( "menu links not greyed out ($from)", strpos( $css, '.menu-item' ), false );
     ok( "dish name visible, not clickable ($from)", css_for( $css, '.exfd-list-name a.exfd_modal_click' ), 'display: inline !important; pointer-events: none; cursor: default;' );
-    foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent', '.exwf-mbnav' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
+    foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent', '.exwf-mbnav', '#et-top-navigation .et-cart-info' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
 }
 // Settings link on the plugins page
 ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
