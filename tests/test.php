@@ -119,9 +119,9 @@ ok( 'details', $C::update_details( false, 'plugin_information', (object) array( 
 function changelog() { return Gesloten_Dagen::update_details( false, 'plugin_information', (object) array( 'slug' => 'gesloten-dagen' ) )->sections['changelog']; }
 $http = array( 200, "v9.8.7 - Titel\n\n- Een <b>\n- Twee\n" );
 $url = ''; ok( 'no version, only the link', array( strpos( changelog(), '<p><a ' ), $url ), array( 0, '' ) );
-foreach ( array( 'response', 'no_update' ) as $key ) {
-    $transient = (object) array( $key => array( $file => (object) array( 'new_version' => '9.8.7' ) ) );
-    ok( "changelog shown ($key)", strpos( changelog(), '<h4>v9.8.7 - Titel</h4><ul><li>Een &lt;b&gt;</li><li>Twee</li></ul><p><a ' ), 0 );
+foreach ( array( 'response', 'no_update' ) as $list ) {
+    $transient = (object) array( $list => array( $file => (object) array( 'new_version' => '9.8.7' ) ) );
+    ok( "changelog shown ($list)", strpos( changelog(), '<h4>v9.8.7 - Titel</h4><ul><li>Een &lt;b&gt;</li><li>Twee</li></ul><p><a ' ), 0 );
 }
 ok( 'changelog url', $url, 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/changelog.txt' );
 foreach ( array( null, array( 404, 'Not Found' ) ) as $http ) ok( 'changelog missing, only the link', strpos( changelog(), '<p><a ' ), 0 );
