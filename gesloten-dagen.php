@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.3
+ * Version: 3.0.4
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -73,6 +73,11 @@
  *
  * v3.0.3 - Wijzigingen zichtbaar in WordPress
  *   [NEW]    "Details bekijken" toont wat er in de nieuwste versie is gewijzigd
+ *
+ * v3.0.4 - Mobiele balk verborgen op gesloten dagen
+ *   [FIX]    De vaste balk onderaan op mobiel (winkelwagen, afrekenen, mijn
+ *            bestellingen) is verborgen op gesloten dagen
+ *   [NEW]    WordPress toont dat de plugin is getest met versie 7.2
  *
  * ============================================================================
  */
@@ -302,6 +307,8 @@ class Gesloten_Dagen {
             'slug'    => self::SLUG,
             'version' => $version,
             'url'     => self::REPO_URL,
+            // [v3.0.4] Newest WordPress version the plugin was really tested with
+            'tested'  => '7.2',
             // [v3.0.2] Shown on Dashboard > Updates
             'icons'   => array( 'default' => 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/assets/icon-256x256.png' ),
             'package' => self::REPO_URL . '/releases/download/v' . $version . '/' . self::SLUG . '-' . $version . '.zip',
@@ -453,7 +460,8 @@ class Gesloten_Dagen {
             .exwf-cart-float, .exwf-minicart, .exwf-floating-cart,
             #exwf-floating-cart, .wf-cart-float, .exwf-cart-bottom,
             .exwf-sticky-cart,
-            .exfd-shopping-cart, .exfd-cart-parent
+            .exfd-shopping-cart, .exfd-cart-parent,
+            .exwf-mbnav
             { display: none !important; }
 
             /* Hide delivery/pickup popup */

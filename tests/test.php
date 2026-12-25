@@ -96,7 +96,7 @@ function css_for( $css, $selector ) {
 preg_match( '/s\.textContent = (".*");/', out( 'cache_safe_js' ), $m );
 foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_decode( $m[1] ) ) as $from => $css ) {
     ok( "dish name visible, not clickable ($from)", css_for( $css, '.exfd-list-name a.exfd_modal_click' ), 'display: inline !important; pointer-events: none; cursor: default;' );
-    foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
+    foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent', '.exwf-mbnav' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
 }
 // Settings link on the plugins page
 ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
@@ -108,6 +108,7 @@ $file = 'gesloten-dagen/gesloten-dagen.php';
 $http = array( 200, "9.8.7\n" ); $u = $C::check_update( false, array(), $file );
 ok( 'update zip', $u['package'], 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/gesloten-dagen-9.8.7.zip' );
 $icon = 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/';
+ok( 'tested WordPress version', $u['tested'], '7.2' );
 ok( 'update icon url', strpos( $u['icons']['default'], $icon ), 0 );
 ok( 'update icon file', array_slice( getimagesize( dirname( __DIR__ ) . '/' . substr( $u['icons']['default'], strlen( $icon ) ) ), 0, 3 ), array( 256, 256, IMAGETYPE_PNG ) );
 ok( 'other plugins untouched', $C::check_update( false, array(), 'other/other.php' ), false );
@@ -118,9 +119,9 @@ ok( 'details', $C::update_details( false, 'plugin_information', (object) array( 
 function changelog() { return Gesloten_Dagen::update_details( false, 'plugin_information', (object) array( 'slug' => 'gesloten-dagen' ) )->sections['changelog']; }
 $http = array( 200, "v9.8.7 - Titel\n\n- Een <b>\n- Twee\n" );
 $url = ''; ok( 'no version, only the link', array( strpos( changelog(), '<p><a ' ), $url ), array( 0, '' ) );
-foreach ( array( 'response', 'no_update' ) as $key ) {
-    $transient = (object) array( $key => array( $file => (object) array( 'new_version' => '9.8.7' ) ) );
-    ok( "changelog shown ($key)", strpos( changelog(), '<h4>v9.8.7 - Titel</h4><ul><li>Een &lt;b&gt;</li><li>Twee</li></ul><p><a ' ), 0 );
+foreach ( array( 'response', 'no_update' ) as $list ) {
+    $transient = (object) array( $list => array( $file => (object) array( 'new_version' => '9.8.7' ) ) );
+    ok( "changelog shown ($list)", strpos( changelog(), '<h4>v9.8.7 - Titel</h4><ul><li>Een &lt;b&gt;</li><li>Twee</li></ul><p><a ' ), 0 );
 }
 ok( 'changelog url', $url, 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/changelog.txt' );
 foreach ( array( null, array( 404, 'Not Found' ) ) as $http ) ok( 'changelog missing, only the link', strpos( changelog(), '<p><a ' ), 0 );
