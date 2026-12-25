@@ -34,7 +34,7 @@ function is_page() { return true; } function is_shop() { return false; } functio
 require dirname( __DIR__ ) . '/gesloten-dagen.php';
 
 $C = 'Gesloten_Dagen'; $n = 0;
-function call( $m, ...$a ) { $r = new ReflectionMethod( 'Gesloten_Dagen', $m ); $r->setAccessible( true ); return $r->invokeArgs( null, $a ); }
+function call( $m, ...$a ) { $r = new ReflectionMethod( 'Gesloten_Dagen', $m ); return $r->invokeArgs( null, $a ); }
 function out( $m ) { ob_start(); call( $m ); return ob_get_clean(); }
 function ok( $what, $got, $want ) { global $n; $n++; if ( $got !== $want ) { echo "FAIL $what\n got: " . var_export( $got, true ) . "\nwant: " . var_export( $want, true ) . "\n"; exit( 1 ); } }
 function save( $holidays, $extra = array() ) {
