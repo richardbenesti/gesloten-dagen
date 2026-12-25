@@ -82,7 +82,20 @@ save( array( array( 'start' => '2026-12-25', 'name' => '</script><b>"Kerst" & \'
 ok( 'js output escaped', substr_count( out( 'cache_safe_js' ), '</script>' ), 1 );
 ok( 'notice', (bool) strpos( $C::inject_closed_notice( 'MENU' ), 'Volgende openingsdag' ), false );
 ok( 'admin page rows', substr_count( out( 'render_settings_page' ), 'type="date"' ), 4 );
-out( 'closed_css' ); out( 'admin_notice' );
+out( 'admin_notice' );
+// Closed day CSS, both from the server and added by JS on a cached page
+/** Declarations of every rule that has exactly this selector in its list. */
+function css_for( $css, $selector ) {
+    $found = array();
+    preg_match_all( '/([^{}]+)\{([^{}]*)\}/', preg_replace( '~/\*.*?\*/~s', '', $css ), $rules, PREG_SET_ORDER );
+    foreach ( $rules as $r ) if ( in_array( $selector, array_map( 'trim', explode( ',', $r[1] ) ), true ) ) $found[] = trim( $r[2] );
+    return implode( ' ', $found );
+}
+preg_match( '/s\.textContent = (".*");/', out( 'cache_safe_js' ), $m );
+foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_decode( $m[1] ) ) as $from => $css ) {
+    ok( "dish name visible, not clickable ($from)", css_for( $css, '.exfd-list-name a.exfd_modal_click' ), 'display: inline !important; pointer-events: none; cursor: default;' );
+    foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
+}
 // Updates
 $file = 'gesloten-dagen/gesloten-dagen.php';
 $http = array( 200, "9.8.7\n" ); $u = $C::check_update( false, array(), $file );

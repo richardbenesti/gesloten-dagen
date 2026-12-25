@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.0
+ * Version: 3.0.1
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -61,6 +61,11 @@
  *            read until the settings page is saved for the first time.
  *   [CHANGE] Stays idle while the old plugin is still active
  *   [NEW]    New GitHub releases show up as a normal plugin update in WordPress
+ *
+ * v3.0.1 - Display fixes for closed days
+ *   [FIX]    Dish names stay visible (not clickable); they share the class
+ *            .exfd_modal_click with the order buttons
+ *   [FIX]    Order method popup and floating cart (exfd-) are hidden
  *
  * ============================================================================
  */
@@ -412,15 +417,21 @@ class Gesloten_Dagen {
             a[class*="order-btn"], a[class*="order_btn"]
             { display: none !important; }
 
+            /* [v3.0.1] The dish name is also .exfd_modal_click: show it, without the click */
+            .exfd-list-name a.exfd_modal_click
+            { display: inline !important; pointer-events: none; cursor: default; }
+
             /* Hide floating cart */
             .exwf-cart-float, .exwf-minicart, .exwf-floating-cart,
             #exwf-floating-cart, .wf-cart-float, .exwf-cart-bottom,
-            .exwf-sticky-cart
+            .exwf-sticky-cart,
+            .exfd-shopping-cart, .exfd-cart-parent
             { display: none !important; }
 
             /* Hide delivery/pickup popup */
             .exwf-delivery-popup, .exwf-popup-delivery,
-            .exwf-order-type, .exwf-delivery-type
+            .exwf-order-type, .exwf-delivery-type,
+            .exwf-order-method
             { display: none !important; }
 
             /* Hide single product add-to-cart */
