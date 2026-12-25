@@ -31,6 +31,8 @@ function wp_remote_retrieve_body( $r ) { return $r[1]; }
 function settings_errors() {} function settings_fields() {} function submit_button() {} function wp_dropdown_pages() {}
 function checked( $v ) { echo $v ? 'checked' : ''; }
 function is_page() { return true; } function is_shop() { return false; } function is_admin() { return false; }
+function admin_url( $p ) { return 'https://example.com/wp-admin/' . $p; }
+function current_user_can( $c ) { return 'manage_woocommerce' === $c && $GLOBALS['can']; }
 require dirname( __DIR__ ) . '/gesloten-dagen.php';
 
 $C = 'Gesloten_Dagen'; $n = 0;
@@ -96,10 +98,18 @@ foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_dec
     ok( "dish name visible, not clickable ($from)", css_for( $css, '.exfd-list-name a.exfd_modal_click' ), 'display: inline !important; pointer-events: none; cursor: default;' );
     foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
 }
+// Settings link on the plugins page
+ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
+$links = array( 'deactivate' => 'x' );
+$can = true; ok( 'settings link first', $C::settings_link( $links ), array( 'settings' => '<a href="https://example.com/wp-admin/admin.php?page=gesloten-dagen">Instellingen</a>', 'deactivate' => 'x' ) );
+$can = false; ok( 'no settings link without access', $C::settings_link( $links ), $links );
 // Updates
 $file = 'gesloten-dagen/gesloten-dagen.php';
 $http = array( 200, "9.8.7\n" ); $u = $C::check_update( false, array(), $file );
 ok( 'update zip', $u['package'], 'https://github.com/richardbenesti/gesloten-dagen/releases/download/v9.8.7/gesloten-dagen-9.8.7.zip' );
+$icon = 'https://raw.githubusercontent.com/richardbenesti/gesloten-dagen/main/';
+ok( 'update icon url', strpos( $u['icons']['default'], $icon ), 0 );
+ok( 'update icon file', array_slice( getimagesize( dirname( __DIR__ ) . '/' . substr( $u['icons']['default'], strlen( $icon ) ) ), 0, 3 ), array( 256, 256, IMAGETYPE_PNG ) );
 ok( 'other plugins untouched', $C::check_update( false, array(), 'other/other.php' ), false );
 foreach ( array( null, array( 404, 'Not Found' ), array( 200, '../evil' ), array( 200, '' ) ) as $http ) ok( 'bad update answer', $C::check_update( false, array(), $file ), false );
 ok( 'details other plugin', $C::update_details( false, 'plugin_information', (object) array( 'slug' => 'x' ) ), false );
