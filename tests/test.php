@@ -4,7 +4,7 @@ error_reporting( E_ALL );
 set_error_handler( function ( $no, $msg, $f, $l ) { echo "PHP WARNING: $msg ($f:$l)\n"; exit( 1 ); } );
 define( 'ABSPATH', __DIR__ );
 class WooCommerce {}
-$GLOBALS['now'] = '2026-12-25'; $GLOBALS['opt'] = array(); $GLOBALS['hooks'] = array(); $GLOBALS['errors'] = array();
+$GLOBALS['now'] = '2026-12-25'; $GLOBALS['page'] = 'menu'; $GLOBALS['nocache'] = 0; $GLOBALS['opt'] = array(); $GLOBALS['hooks'] = array(); $GLOBALS['errors'] = array();
 function current_time( $f ) { return gmdate( $f, strtotime( $GLOBALS['now'] . ' 12:00 UTC' ) ); }
 function get_option( $k, $d = false ) { return $k === ( $GLOBALS['key'] ?? 'gesloten_dagen' ) && $GLOBALS['opt'] ? $GLOBALS['opt'] : $d; }
 function wp_parse_args( $a, $d ) { return array_merge( $d, $a ); }
@@ -30,7 +30,9 @@ function wp_remote_retrieve_response_code( $r ) { return $r[0]; }
 function wp_remote_retrieve_body( $r ) { return $r[1]; }
 function settings_errors() {} function settings_fields() {} function submit_button() {} function wp_dropdown_pages() {}
 function checked( $v ) { echo $v ? 'checked' : ''; }
-function is_page() { return true; } function is_shop() { return false; } function is_admin() { return false; }
+function is_page() { return 'menu' === $GLOBALS['page']; } function is_shop() { return 'shop' === $GLOBALS['page']; }
+function is_product() { return 'product' === $GLOBALS['page']; } function is_product_category() { return 'category' === $GLOBALS['page']; }
+function nocache_headers() { $GLOBALS['nocache']++; } function is_admin() { return false; }
 function admin_url( $p ) { return 'https://example.com/wp-admin/' . $p; }
 function current_user_can( $c ) { return 'manage_woocommerce' === $c && $GLOBALS['can']; }
 require dirname( __DIR__ ) . '/gesloten-dagen.php';
@@ -52,6 +54,7 @@ ok( 'friday open', $C::is_closed(), false );
 ok( 'monday closed', closed( '2026-12-28' ), true );
 ok( 'monday text', call( 'closure', '2026-12-28' ), array( 'title' => 'Op maandag gesloten.', 'text' => 'Bestellen kan morgen weer!', 'next' => '2026-12-29' ) );
 $C::init(); ok( 'no block when open', in_array( 'woocommerce_is_purchasable', $hooks, true ), false );
+ok( 'caching unchanged when open', in_array( 'template_redirect', $hooks, true ), false );
 ok( 'age check still on', in_array( 'woocommerce_checkout_process', $hooks, true ), true );
 
 $GLOBALS['key'] = 'gesloten_dagen';
@@ -70,6 +73,10 @@ foreach ( array( '2026-12-30' => false, '2026-12-31' => true, '2027-01-01' => tr
 ok( 'own text', call( 'closure', '2027-07-06' )['text'], 'Tot 20 juli!' );
 ok( 'next open skips monday', call( 'closure', '2027-07-06' )['next'], '2027-07-20' );
 $hooks = array(); $C::init(); foreach ( array( 'woocommerce_is_purchasable', 'template_redirect', 'the_content' ) as $h ) ok( "blocks via $h", in_array( $h, $hooks, true ), true );
+// Closed days: pages without order buttons are not cached
+$page = 'other'; $C::prevent_caching(); ok( 'other pages stay cached', array( $nocache, defined( 'DONOTCACHEPAGE' ) ), array( 0, false ) );
+foreach ( array( 'menu', 'shop', 'product', 'category' ) as $page ) { $nocache = 0; $C::prevent_caching(); ok( "$page page not cached", array( $nocache, DONOTCACHEPAGE ), array( 1, true ) ); }
+$page = 'menu';
 
 save( array( array( 'start' => '2026-12-29', 'name' => 'Test' ) ) );
 ok( 'monday before holiday', call( 'closure', '2026-12-28' )['text'], 'Bestellen kan weer op woensdag 30 december.' );

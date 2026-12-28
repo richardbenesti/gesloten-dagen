@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.5
+ * Version: 3.0.6
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -84,6 +84,11 @@
  *   [CHANGE] Links naar winkelwagen en afrekenen in het menu worden niet meer
  *            grijs gemaakt
  *   [FIX]    Het winkelwagen-icoon bovenaan is verborgen op gesloten dagen
+ *
+ * v3.0.6 - Bestelknoppen direct terug na een gesloten dag
+ *   [FIX]    Menu-, winkel-, product- en categoriepagina's worden op gesloten
+ *            dagen niet meer in de cache bewaard. Daardoor konden de
+ *            bestelknoppen op de volgende open dag nog ontbreken
  *
  * ============================================================================
  */
@@ -284,6 +289,7 @@ class Gesloten_Dagen {
         remove_action( 'woocommerce_after_shop_loop_item', 'woocommerce_template_loop_add_to_cart' );
         add_filter( 'woocommerce_loop_add_to_cart_link', '__return_empty_string' );
 
+        add_action( 'template_redirect', array( __CLASS__, 'prevent_caching' ) );
         add_action( 'template_redirect', array( __CLASS__, 'empty_cart' ) );
         add_action( 'template_redirect', array( __CLASS__, 'block_checkout' ) );
 
@@ -396,6 +402,22 @@ class Gesloten_Dagen {
     // =========================================================================
     // SERVER-SIDE BLOCKS (closed days only)
     // =========================================================================
+
+    /**
+     * [v3.0.6] The server leaves out the order buttons on closed days and the
+     * script can't put them back, so these pages must not be cached.
+     */
+    public static function prevent_caching() {
+        if ( ! self::is_menu_page() && ! is_product() && ! is_product_category() ) return;
+        if ( ! defined( 'DONOTCACHEPAGE' ) ) define( 'DONOTCACHEPAGE', true );
+        nocache_headers();
+    }
+
+    /** The menu page from the settings, or the shop page. */
+    private static function is_menu_page() {
+        $page_id = (int) self::get_settings()['menu_page_id'];
+        return ( $page_id > 0 && is_page( $page_id ) ) || is_shop();
+    }
 
     public static function empty_cart() {
         if ( function_exists( 'WC' ) && WC()->cart && ! WC()->cart->is_empty() ) {
@@ -535,10 +557,7 @@ class Gesloten_Dagen {
     }
 
     public static function inject_closed_notice( $content ) {
-        $settings = self::get_settings();
-        $page_id  = (int) $settings['menu_page_id'];
-        $is_menu  = ( $page_id > 0 && is_page( $page_id ) ) || is_shop();
-        if ( ! $is_menu ) return $content;
+        if ( ! self::is_menu_page() ) return $content;
 
         $today   = self::today();
         $closure = self::closure( $today );
