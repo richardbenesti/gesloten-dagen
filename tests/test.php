@@ -4,7 +4,7 @@ error_reporting( E_ALL );
 set_error_handler( function ( $no, $msg, $f, $l ) { echo "PHP WARNING: $msg ($f:$l)\n"; exit( 1 ); } );
 define( 'ABSPATH', __DIR__ );
 class WooCommerce {}
-$GLOBALS['now'] = '2026-12-25'; $GLOBALS['page'] = 'menu'; $GLOBALS['nocache'] = 0; $GLOBALS['opt'] = array(); $GLOBALS['hooks'] = array(); $GLOBALS['errors'] = array();
+$GLOBALS['now'] = '2026-12-25'; $GLOBALS['page'] = 'menu'; $GLOBALS['nocache'] = 0; $GLOBALS['opt'] = array(); $GLOBALS['hooks'] = array();
 function current_time( $f ) { return gmdate( $f, strtotime( $GLOBALS['now'] . ' 12:00 UTC' ) ); }
 function get_option( $k, $d = false ) { return $k === ( $GLOBALS['key'] ?? 'gesloten_dagen' ) && $GLOBALS['opt'] ? $GLOBALS['opt'] : $d; }
 function wp_parse_args( $a, $d ) { return array_merge( $d, $a ); }
@@ -21,14 +21,15 @@ function sanitize_hex_color( $s ) { return preg_match( '/^#([a-f0-9]{3}){1,2}$/i
 function add_action( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; $GLOBALS['actions'][ $h ] = $c; }
 function add_filter( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; }
 function remove_action() {}
-function add_settings_error( $a, $b, $m ) { $GLOBALS['errors'][] = $m; }
 function esc_url( $s ) { return esc_html( $s ); }
 function get_site_transient() { return $GLOBALS['transient'] ?? false; }
 function wp_remote_get( $u ) { $GLOBALS['url'] = $u; return $GLOBALS['http']; }
 function is_wp_error( $r ) { return null === $r; }
 function wp_remote_retrieve_response_code( $r ) { return $r[0]; }
 function wp_remote_retrieve_body( $r ) { return $r[1]; }
-function settings_errors() {} function settings_fields() {} function submit_button() {} function wp_dropdown_pages() {}
+function wp_dropdown_pages() {}
+function wp_unslash( $v ) { return is_array( $v ) ? array_map( 'wp_unslash', $v ) : stripslashes( (string) $v ); }
+function update_option( $k, $v ) { save_option( $v ); }
 function checked( $v ) { echo $v ? 'checked' : ''; }
 function is_page() { return 'menu' === $GLOBALS['page']; } function is_shop() { return 'shop' === $GLOBALS['page']; }
 function is_product() { return 'product' === $GLOBALS['page']; } function is_product_category() { return 'category' === $GLOBALS['page']; }
@@ -50,7 +51,6 @@ function call( $m, ...$a ) { $r = new ReflectionMethod( 'Gesloten_Dagen', $m ); 
 function out( $m ) { ob_start(); call( $m ); return ob_get_clean(); }
 function ok( $what, $got, $want ) { global $n; $n++; if ( $got !== $want ) { echo "FAIL $what\n got: " . var_export( $got, true ) . "\nwant: " . var_export( $want, true ) . "\n"; exit( 1 ); } }
 function save( $holidays, $extra = array() ) {
-    $GLOBALS['errors'] = array();
     $GLOBALS['opt'] = Gesloten_Dagen::sanitize_settings( $extra + array( 'closed_days' => array( '1' ), 'banner_title' => 'Op maandag gesloten.', 'banner_text' => 'Bestellen kan morgen weer!', 'banner_color' => '#b71c1c', 'menu_page_id' => '5', 'alcohol_check' => '1', 'holidays' => $holidays ) );
 }
 function closed( $d ) { return call( 'is_closed_on', $d ); }
@@ -90,15 +90,16 @@ save( array( array( 'start' => '2026-12-29', 'name' => 'Test' ) ) );
 ok( 'monday before holiday', call( 'closure', '2026-12-28' )['text'], 'Bestellen kan weer op woensdag 30 december.' );
 save( array( array( 'start' => '2028-02-29', 'yearly' => '1' ) ) );
 ok( 'leap day', array( closed( '2029-02-28' ), closed( '2032-02-29' ) ), array( false, true ) );
-save( array( array( 'start' => '2026-02-30', 'name' => 'x' ), array( 'start' => '2026-05-05', 'end' => '2026-05-01' ), array( 'start' => '2026-01-01', 'end' => '2027-01-01', 'yearly' => '1' ), 'junk' ) );
-ok( 'bad input warns', array( count( $errors ), count( $opt['holidays'] ) ), array( 3, 2 ) );
+out( 'render_closed_tab' ); save( array( array( 'start' => '2026-02-30', 'name' => 'x' ), array( 'start' => '2026-05-05', 'end' => '2026-05-01' ), array( 'start' => '2026-01-01', 'end' => '2027-01-01', 'yearly' => '1' ), 'junk' ) );
+ok( 'bad input warns', array( substr_count( out( 'render_closed_tab' ), 'notice-warning' ), count( $opt['holidays'] ) ), array( 3, 2 ) );
+ok( 'warnings shown once', strpos( out( 'render_closed_tab' ), 'notice-warning' ), false );
 save( array(), array( 'closed_days' => array( 1, 2, 3, 4, 5, 6, 7 ) ) );
 ok( 'always closed does not hang', call( 'closure', '2026-12-28' )['next'], '' );
 
 save( array( array( 'start' => '2026-12-25', 'name' => '</script><b>"Kerst" & \'co' ) ) );
 ok( 'js output escaped', substr_count( out( 'cache_safe_js' ), '</script>' ), 1 );
 ok( 'notice', (bool) strpos( $C::inject_closed_notice( 'MENU' ), 'Volgende openingsdag' ), false );
-ok( 'admin page rows', substr_count( out( 'render_settings_page' ), 'type="date"' ), 4 );
+ok( 'holiday rows', substr_count( out( 'render_closed_tab' ), 'type="date"' ), 4 );
 out( 'admin_notice' );
 // Closed day CSS, both from the server and added by JS on a cached page
 /** Declarations of every rule that has exactly this selector in its list. */
@@ -154,12 +155,39 @@ $_POST = array(); $notices = array(); $C::alcohol_checkbox_validate(); ok( 'orde
 $cart = $wc->cart; $wc->cart = null; $notices = array(); $C::alcohol_checkbox_validate(); ok( 'unknown cart: ask', count( $notices ), 1 ); $wc->cart = $cart;
 ok( 'error script only on checkout', out( 'alcohol_error_js' ), '' );
 $page = 'checkout'; ok( 'error script', (bool) strpos( out( 'alcohol_error_js' ), 'checkout_error' ), true ); $page = 'menu';
-$html = out( 'render_settings_page' );
+$html = out( 'render_age_tab' );
 ok( 'product list, selected first, escaped', array( strpos( $html, 'Wijn &lt;b&gt; (Dranken)' ) < strpos( $html, 'Cola' ), (bool) preg_match( '/alcohol_products\]\[\]"\s+value="9"\s+checked/', $html ), (bool) preg_match( '/value="7"\s+checked/', $html ) ), array( true, true, false ) );
+// Name
+ok( 'plugin name', array( (bool) strpos( file_get_contents( dirname( __DIR__ ) . '/gesloten-dagen.php' ), ' * Plugin Name: Horeca instellingen' . "\n" ), $C::update_details( false, 'plugin_information', (object) array( 'slug' => 'gesloten-dagen' ) )->name ), array( true, 'Horeca instellingen' ) );
+// Tabs in the WooCommerce settings
+ok( 'tabs', $C::add_tabs( array( 'general' => 'x' ) ), array( 'general' => 'x', 'gesloten-dagen' => 'Gesloten dagen', 'leeftijdscontrole' => '18+ controle' ) );
+$fields = array_merge( ...array_values( Gesloten_Dagen::TABS ) ); sort( $fields ); $all = array_keys( call( 'defaults' ) ); sort( $all );
+ok( 'every setting is on one tab', $fields, $all );
+foreach ( array( 'closed' => 'gesloten-dagen', 'age' => 'leeftijdscontrole' ) as $name => $tab ) {
+    ok( "$name tab hooks", array( $actions[ "woocommerce_settings_$tab" ][1], $actions[ "woocommerce_update_options_$tab" ][1] ), array( "render_{$name}_tab", "save_{$name}_tab" ) );
+    preg_match_all( '/name="gesloten_dagen\[(\w+)\]/', out( "render_{$name}_tab" ), $m );
+    ok( "$name tab shows only its own fields", array_diff( $m[1], Gesloten_Dagen::TABS[ $tab ] ), array() );
+}
+$rows = array( array( 'start' => '2027-07-05', 'end' => '2027-07-18', 'name' => 'Vakantie' ) );
+save( $rows, array( 'alcohol_products' => array( 9 ), 'alcohol_check_text' => 'Tekst', 'alcohol_check_error' => 'Fout' ) ); $before = $opt;
+/** Does saving this tab with these fields change only the given settings? */
+function changed_by( $method, $fields ) {
+    $before = $GLOBALS['opt']; $_POST = array( 'gesloten_dagen' => $fields ); Gesloten_Dagen::$method(); $_POST = array(); $changed = array();
+    foreach ( $GLOBALS['opt'] as $k => $v ) if ( $v !== $before[ $k ] ) $changed[] = $k;
+    return $changed;
+}
+$closed_fields = array_intersect_key( $before, array_flip( Gesloten_Dagen::TABS['gesloten-dagen'] ) );
+ok( 'closed tab keeps the 18+ settings', changed_by( 'save_closed_tab', array( 'closed_days' => array( '2' ), 'banner_text' => "Foto\\'s" ) + $closed_fields ), array( 'closed_days', 'banner_text' ) );
+ok( 'slashes removed', $opt['banner_text'], "Foto's" );
+ok( 'last closed day and holiday can go', array( changed_by( 'save_closed_tab', array_diff_key( $closed_fields, array( 'closed_days' => 1, 'holidays' => 1 ) ) + array() ), $opt['closed_days'], $opt['holidays'] ), array( array( 'closed_days', 'holidays', 'banner_text' ), array(), array() ) );
+$opt = $before; ok( 'age tab keeps the closed days', changed_by( 'save_age_tab', array( 'alcohol_check_text' => 'Tekst', 'alcohol_check_error' => 'Fout' ) ), array( 'alcohol_check', 'alcohol_products' ) );
+ok( 'age check off', array( $opt['alcohol_check'], $opt['alcohol_products'] ), array( false, array() ) );
+ok( 'closed tab does not turn it on', array( changed_by( 'save_closed_tab', $closed_fields ), $opt['alcohol_check'] ), array( array(), false ) );
+$opt = $before;
 // Settings link on the plugins page
 ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
 $links = array( 'deactivate' => 'x' );
-$can = true; ok( 'settings link first', $C::settings_link( $links ), array( 'settings' => '<a href="https://example.com/wp-admin/admin.php?page=gesloten-dagen">Instellingen</a>', 'deactivate' => 'x' ) );
+$can = true; ok( 'settings link first', $C::settings_link( $links ), array( 'settings' => '<a href="https://example.com/wp-admin/admin.php?page=wc-settings&amp;tab=gesloten-dagen">Instellingen</a>', 'deactivate' => 'x' ) );
 $can = false; ok( 'no settings link without access', $C::settings_link( $links ), $links );
 // Updates
 $file = 'gesloten-dagen/gesloten-dagen.php';
@@ -187,6 +215,6 @@ foreach ( array( null, array( 404, 'Not Found' ) ) as $http ) ok( 'changelog mis
 if ( in_array( '--dump', $argv, true ) ) {
     save( array( array( 'start' => '2026-12-25', 'name' => "Kerst & 'co" ) ) );
     file_put_contents( $argv[2] . '/front.html', '<html><head></head><body><header>h</header><div class="gesloten-dagen-closed-inline" data-date="2026-12-21">old</div><a class="x" href="/?add-to-cart=1">b</a><main>m</main>' . out( 'cache_safe_js' ) . '</body></html>' );
-    file_put_contents( $argv[2] . '/admin.html', '<html><body>' . out( 'render_settings_page' ) . '</body></html>' );
+    file_put_contents( $argv[2] . '/admin.html', '<html><body>' . out( 'render_closed_tab' ) . out( 'render_age_tab' ) . '</body></html>' );
 }
 echo "OK: $n checks passed\n";
