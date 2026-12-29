@@ -32,6 +32,14 @@ function settings_errors() {} function settings_fields() {} function submit_butt
 function checked( $v ) { echo $v ? 'checked' : ''; }
 function is_page() { return 'menu' === $GLOBALS['page']; } function is_shop() { return 'shop' === $GLOBALS['page']; }
 function is_product() { return 'product' === $GLOBALS['page']; } function is_product_category() { return 'category' === $GLOBALS['page']; }
+function is_checkout() { return 'checkout' === $GLOBALS['page']; }
+function get_posts() { return array( (object) array( 'ID' => 7, 'post_title' => 'Cola' ), (object) array( 'ID' => 9, 'post_title' => 'Wijn <b>' ) ); }
+function get_the_terms( $id ) { return 9 === $id ? array( (object) array( 'name' => 'Dranken' ) ) : false; }
+function wp_specialchars_decode( $s, $f ) { return htmlspecialchars_decode( $s, $f ); }
+class Cart { public $ids = array(); function get_cart() { return array_map( function ( $id ) { return array( 'product_id' => $id, 'variation_id' => 0 ); }, $this->ids ); } }
+$GLOBALS['wc'] = (object) array( 'cart' => new Cart() );
+function WC() { return $GLOBALS['wc']; }
+function wc_add_notice( $m, $type ) { $GLOBALS['notices'][] = array( $m, $type ); }
 function nocache_headers() { $GLOBALS['nocache']++; } function is_admin() { return false; }
 function admin_url( $p ) { return 'https://example.com/wp-admin/' . $p; }
 function current_user_can( $c ) { return 'manage_woocommerce' === $c && $GLOBALS['can']; }
@@ -123,6 +131,31 @@ $cleared = array(); save_option( $keep ); ok( 'changed setting clears the cache 
 $cleared = array(); save_option( $C::sanitize_settings( $opt ) ); ok( 'unchanged save keeps the cache', $cleared, array() );
 $opt = array(); save_option( $keep ); ok( 'first save clears the cache once', $cleared, array( array() ) );
 $cleared = array(); $C::init(); out( 'closed_css' ); out( 'cache_safe_js' ); ok( 'page view keeps the cache', $cleared, array() );
+// 18+ box only with alcohol in the cart
+/** Is the box on the page, and does the server stop an order with and without the tick? */
+function age_check( $ids ) {
+    $GLOBALS['wc']->cart->ids = $ids;
+    $result = array( false !== strpos( out( 'alcohol_checkbox_html' ), 'name="gesloten_dagen_alcohol_age_check"' ) );
+    foreach ( array( array(), array( 'gesloten_dagen_alcohol_age_check' => 'on' ) ) as $_POST ) {
+        $GLOBALS['notices'] = array(); Gesloten_Dagen::alcohol_checkbox_validate(); $result[] = count( $GLOBALS['notices'] );
+    }
+    return $result;
+}
+$required = array( true, 1, 0 ); $not_required = array( false, 0, 0 );
+$old = $opt; unset( $old['alcohol_products'] ); $opt = $old; ok( 'settings from before 3.0.8: always ask', age_check( array( 7 ) ), $required );
+save( array() ); ok( 'no products selected: always ask', age_check( array( 7 ) ), $required );
+save( array(), array( 'alcohol_products' => array( '9', '9', 'x', '-3', '12' ) ) );
+ok( 'products cleaned', $opt['alcohol_products'], array( 9, 12 ) );
+$before = $opt; ok( 'products stable', $C::sanitize_settings( $opt ), $before );
+ok( 'cart with alcohol', age_check( array( 9 ) ), $required );
+ok( 'cart without alcohol', age_check( array( 7, 8 ) ), $not_required );
+ok( 'mixed cart', age_check( array( 7, 12, 8 ) ), $required );
+$_POST = array(); $notices = array(); $C::alcohol_checkbox_validate(); ok( 'order without the tick', $notices, array( array( $opt['alcohol_check_error'], 'error' ) ) );
+$cart = $wc->cart; $wc->cart = null; $notices = array(); $C::alcohol_checkbox_validate(); ok( 'unknown cart: ask', count( $notices ), 1 ); $wc->cart = $cart;
+ok( 'error script only on checkout', out( 'alcohol_error_js' ), '' );
+$page = 'checkout'; ok( 'error script', (bool) strpos( out( 'alcohol_error_js' ), 'checkout_error' ), true ); $page = 'menu';
+$html = out( 'render_settings_page' );
+ok( 'product list, selected first, escaped', array( strpos( $html, 'Wijn &lt;b&gt; (Dranken)' ) < strpos( $html, 'Cola' ), (bool) preg_match( '/alcohol_products\]\[\]"\s+value="9"\s+checked/', $html ), (bool) preg_match( '/value="7"\s+checked/', $html ) ), array( true, true, false ) );
 // Settings link on the plugins page
 ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
 $links = array( 'deactivate' => 'x' );
