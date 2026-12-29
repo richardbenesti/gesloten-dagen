@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name: Gesloten Dagen voor WooCommerce
- * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.8
+ * Plugin Name: Horeca instellingen
+ * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Instellingen.
+ * Version: 3.1.0
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -102,6 +102,14 @@
  *   [CHANGE] Een vergeten 18+ vakje wordt rood, met de foutmelding eronder. Is
  *            het de enige fout, dan scrolt de pagina ernaartoe
  *
+ * v3.1.0 - Nieuwe naam en instellingen bij WooCommerce
+ *   [CHANGE] De plugin heet nu "Horeca instellingen"
+ *   [CHANGE] De instellingen staan nu onder WooCommerce > Instellingen, met de
+ *            tabs "Gesloten dagen" en "18+ controle"
+ *   [CHANGE] Het voorbeeld van de melding staat direct onder de teksten en
+ *            verandert mee tijdens het typen. Het 18+ vakje heeft ook een voorbeeld
+ *   [FIX]    Winkelmanagers kunnen de instellingen nu ook opslaan
+ *
  * ============================================================================
  */
 
@@ -115,6 +123,12 @@ class Gesloten_Dagen {
     const OLD_OPTION = 'ciloo_gesloten_dagen';
     const SLUG       = 'gesloten-dagen';
     const REPO_URL   = 'https://github.com/richardbenesti/gesloten-dagen';
+
+    // [v3.1] Tabs in WooCommerce > Settings, with the settings each of them saves
+    const TABS = array(
+        'gesloten-dagen'    => array( 'closed_days', 'holidays', 'banner_title', 'banner_text', 'banner_color', 'menu_page_id' ),
+        'leeftijdscontrole' => array( 'alcohol_check', 'alcohol_products', 'alcohol_check_text', 'alcohol_check_error' ),
+    );
 
     private static function defaults() {
         return array(
@@ -269,8 +283,13 @@ class Gesloten_Dagen {
         // [v3.0] The old plugin does the same work; never run both
         if ( class_exists( 'Ciloo_Gesloten_Dagen' ) ) return;
 
-        add_action( 'admin_menu', array( __CLASS__, 'add_admin_menu' ) );
-        add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
+        // [v3.1] WooCommerce runs these on its settings page
+        add_filter( 'woocommerce_settings_tabs_array', array( __CLASS__, 'add_tabs' ), 50 );
+        add_action( 'woocommerce_settings_gesloten-dagen', array( __CLASS__, 'render_closed_tab' ) );
+        add_action( 'woocommerce_settings_leeftijdscontrole', array( __CLASS__, 'render_age_tab' ) );
+        add_action( 'woocommerce_update_options_gesloten-dagen', array( __CLASS__, 'save_closed_tab' ) );
+        add_action( 'woocommerce_update_options_leeftijdscontrole', array( __CLASS__, 'save_age_tab' ) );
+        add_action( 'admin_menu', array( __CLASS__, 'redirect_old_page' ) );
 
         // [v3.0.7] Not only in wp-admin: WP-CLI can change the settings too.
         // WordPress runs these only when the saved value is new or different.
@@ -356,7 +375,7 @@ class Gesloten_Dagen {
         $item    = $updates->response[ $file ] ?? $updates->no_update[ $file ] ?? null;
         $version = $item->new_version ?? '';
         return (object) array(
-            'name'     => 'Gesloten Dagen voor WooCommerce',
+            'name'     => 'Horeca instellingen',
             'slug'     => self::SLUG,
             'version'  => $version,
             'author'   => 'Richard Benesti',
@@ -400,16 +419,18 @@ class Gesloten_Dagen {
      * Runs regardless of day (Alcoholwet requires it per order with alcohol).
      */
     public static function alcohol_checkbox_html() {
-        if ( ! self::needs_age_check() ) return;
-        $settings = self::get_settings();
-        $text     = esc_html( $settings['alcohol_check_text'] );
+        if ( self::needs_age_check() ) self::age_box( 'name="gesloten_dagen_alcohol_age_check" id="gesloten_dagen_alcohol_age_check"' );
+    }
+
+    /** The box itself, also used as example in the settings. $attributes is fixed text, never input. */
+    private static function age_box( $attributes ) {
+        $text = esc_html( self::get_settings()['alcohol_check_text'] );
         ?>
         <p class="form-row gesloten-dagen-alcohol-check" style="margin: 20px 0; padding: 16px; background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px;">
             <label class="woocommerce-form__label woocommerce-form__label-for-checkbox checkbox" style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; font-size:14px; line-height:1.5;">
                 <input type="checkbox"
                        class="woocommerce-form__input woocommerce-form__input-checkbox input-checkbox"
-                       name="gesloten_dagen_alcohol_age_check"
-                       id="gesloten_dagen_alcohol_age_check"
+                       <?php echo $attributes; ?>
                        style="margin-top:3px; flex-shrink:0;"
                 />
                 <span><?php echo $text; ?></span>
@@ -777,31 +798,54 @@ class Gesloten_Dagen {
     }
 
     // =========================================================================
-    // ADMIN SETTINGS PAGE
+    // SETTINGS (tabs in WooCommerce > Settings)
     // =========================================================================
 
-    public static function add_admin_menu() {
-        add_submenu_page(
-            'woocommerce',
-            __( 'Gesloten Dagen', 'gesloten-dagen' ),
-            __( 'Gesloten Dagen', 'gesloten-dagen' ),
-            'manage_woocommerce',
-            'gesloten-dagen',
-            array( __CLASS__, 'render_settings_page' )
-        );
+    public static function add_tabs( $tabs ) {
+        $tabs['gesloten-dagen']    = __( 'Gesloten dagen', 'gesloten-dagen' );
+        $tabs['leeftijdscontrole'] = __( '18+ controle', 'gesloten-dagen' );
+        return $tabs;
+    }
+
+    private static function settings_url() {
+        return admin_url( 'admin.php?page=wc-settings&tab=gesloten-dagen' );
+    }
+
+    /** [v3.1] Bookmarks of the page that was under WooCommerce > Gesloten Dagen. */
+    public static function redirect_old_page() {
+        if ( 'gesloten-dagen' !== ( $_GET['page'] ?? '' ) || ! current_user_can( 'manage_woocommerce' ) || ! class_exists( 'WooCommerce' ) ) return;
+        wp_safe_redirect( self::settings_url() );
+        exit;
     }
 
     /** Link on the plugins page, before "Deactivate". */
     public static function settings_link( $links ) {
         if ( ! current_user_can( 'manage_woocommerce' ) ) return $links;
-        $url = admin_url( 'admin.php?page=gesloten-dagen' );
-        return array( 'settings' => '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Instellingen', 'gesloten-dagen' ) . '</a>' ) + $links;
+        return array( 'settings' => '<a href="' . esc_url( self::settings_url() ) . '">' . esc_html__( 'Instellingen', 'gesloten-dagen' ) . '</a>' ) + $links;
     }
 
-    public static function register_settings() {
-        register_setting( 'gesloten_dagen_group', self::OPTION_KEY, array(
-            'sanitize_callback' => array( __CLASS__, 'sanitize_settings' ),
-        ) );
+    public static function save_closed_tab() {
+        self::save_tab( 'gesloten-dagen' );
+    }
+
+    public static function save_age_tab() {
+        self::save_tab( 'leeftijdscontrole' );
+    }
+
+    /** WooCommerce has checked the nonce and the user before this runs. */
+    private static function save_tab( $tab ) {
+        $input = wp_unslash( $_POST[ self::OPTION_KEY ] ?? array() );
+        update_option( self::OPTION_KEY, self::sanitize_settings( self::merge_tab( $tab, (array) $input ) ) );
+    }
+
+    /**
+     * The settings with the fields of one tab replaced. A field that was not
+     * sent is an unticked box; the fields of the other tab keep their value.
+     */
+    private static function merge_tab( $tab, $input ) {
+        $settings = self::get_settings();
+        foreach ( self::TABS[ $tab ] as $field ) $settings[ $field ] = $input[ $field ] ?? null;
+        return $settings;
     }
 
     /** WP Super Cache. Its optional argument is a site ID, so don't pass on what the hook gives. */
@@ -876,10 +920,11 @@ class Gesloten_Dagen {
         return $clean;
     }
 
+    /** Shown by render_closed_tab(). WooCommerce saves before add_settings_error() exists. */
+    private static $warnings = array();
+
     private static function settings_warning( $message ) {
-        if ( function_exists( 'add_settings_error' ) ) {
-            add_settings_error( self::OPTION_KEY, 'gesloten_dagen_' . md5( $message ), $message, 'warning' );
-        }
+        self::$warnings[] = $message;
     }
 
     private static function holiday_row( $i, $h ) {
@@ -907,7 +952,6 @@ class Gesloten_Dagen {
     private static function holidays_section( $holidays ) {
         $empty = array( 'start' => '', 'end' => '', 'name' => '', 'text' => '', 'yearly' => false );
         ?>
-        <hr />
         <h2><?php esc_html_e( 'Feestdagen en vakanties', 'gesloten-dagen' ); ?></h2>
         <p><?php esc_html_e( 'Op deze datums zijn bestellingen de hele dag geblokkeerd. Laat "Tot en met" leeg voor één dag. Gebruik "Elk jaar" alleen voor feestdagen met een vaste datum, dus niet voor Pasen of Pinksteren.', 'gesloten-dagen' ); ?></p>
         <table class="widefat striped" style="max-width:1200px;">
@@ -930,141 +974,162 @@ class Gesloten_Dagen {
         (function() {
             var body = document.getElementById('gesloten-dagen-holidays');
             var next = body.rows.length;
+            // WooCommerce enables its save button when a field changes, but doesn't see added or removed rows
+            function changed() {
+                document.querySelector('[name="<?php echo esc_attr( self::OPTION_KEY ); ?>[closed_days][]"]').dispatchEvent(new Event('change', { bubbles: true }));
+            }
             document.getElementById('gesloten-dagen-holiday-add').addEventListener('click', function() {
                 var html = document.getElementById('gesloten-dagen-holiday-template').innerHTML.replace(/__i__/g, next++);
                 body.insertAdjacentHTML('beforeend', html);
                 body.lastElementChild.querySelector('input').focus();
+                changed();
             });
             body.addEventListener('click', function(e) {
-                if (e.target.classList.contains('gesloten-dagen-holiday-remove')) e.target.closest('tr').remove();
+                if (!e.target.classList.contains('gesloten-dagen-holiday-remove')) return;
+                e.target.closest('tr').remove();
+                changed();
             });
         })();
         </script>
         <?php
     }
 
-    public static function render_settings_page() {
-        $settings   = self::get_settings();
-        $day_labels = self::day_labels();
-        $is_closed  = self::is_closed();
+    public static function render_closed_tab() {
+        $settings = self::get_settings();
+        foreach ( self::$warnings as $warning ) echo '<div class="notice notice-warning inline"><p>' . esc_html( $warning ) . '</p></div>';
+        self::$warnings = array();
         ?>
-        <div class="wrap">
-            <h1><?php esc_html_e( 'Gesloten Dagen & Leeftijdscontrole', 'gesloten-dagen' ); ?></h1>
-
-            <?php if ( $is_closed ) : ?>
-                <div class="notice notice-warning" style="padding:12px 16px;">
-                    <strong><?php esc_html_e( 'De winkel is nu gesloten.', 'gesloten-dagen' ); ?></strong>
-                    <?php esc_html_e( 'Bestellingen zijn geblokkeerd en bezoekers zien de gesloten-melding.', 'gesloten-dagen' ); ?>
-                </div>
-            <?php endif; ?>
-
-            <?php settings_errors(); ?>
-
-            <form method="post" action="options.php">
-                <?php settings_fields( 'gesloten_dagen_group' ); ?>
-
-                <!-- SECTION 1: Closed Days -->
-                <h2><?php esc_html_e( 'Gesloten Dagen', 'gesloten-dagen' ); ?></h2>
-                <p><?php esc_html_e( 'Selecteer op welke dagen bestellingen geblokkeerd moeten worden.', 'gesloten-dagen' ); ?></p>
-
-                <table class="form-table" role="presentation">
-                    <tr>
-                        <th scope="row"><?php esc_html_e( 'Gesloten op', 'gesloten-dagen' ); ?></th>
-                        <td>
-                            <fieldset>
-                                <?php foreach ( $day_labels as $num => $label ) : ?>
-                                    <label style="display:inline-block; margin-right:18px; margin-bottom:8px;">
-                                        <input type="checkbox"
-                                               name="<?php echo esc_attr( self::OPTION_KEY ); ?>[closed_days][]"
-                                               value="<?php echo esc_attr( $num ); ?>"
-                                               <?php checked( in_array( $num, (array) $settings['closed_days'], true ) ); ?>
-                                        />
-                                        <?php echo esc_html( $label ); ?>
-                                    </label>
-                                <?php endforeach; ?>
-                            </fieldset>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th scope="row"><label for="gesloten_dagen_menu_page"><?php esc_html_e( 'Menu / Bestel pagina', 'gesloten-dagen' ); ?></label></th>
-                        <td>
-                            <?php wp_dropdown_pages( array(
-                                'name' => self::OPTION_KEY . '[menu_page_id]', 'id' => 'gesloten_dagen_menu_page',
-                                'selected' => (int) $settings['menu_page_id'],
-                                'show_option_none' => __( '-- WooCommerce Shop pagina --', 'gesloten-dagen' ),
-                                'option_none_value' => 0,
-                            ) ); ?>
-                            <p class="description"><?php esc_html_e( 'Redirect-pagina voor checkout/cart op gesloten dagen.', 'gesloten-dagen' ); ?></p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th><label for="gesloten_dagen_banner_title"><?php esc_html_e( 'Banner titel', 'gesloten-dagen' ); ?></label></th>
-                        <td><input type="text" id="gesloten_dagen_banner_title" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_title]" value="<?php echo esc_attr( $settings['banner_title'] ); ?>" class="regular-text" /></td>
-                    </tr>
-                    <tr>
-                        <th><label for="gesloten_dagen_banner_text"><?php esc_html_e( 'Banner ondertekst', 'gesloten-dagen' ); ?></label></th>
-                        <td><input type="text" id="gesloten_dagen_banner_text" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_text]" value="<?php echo esc_attr( $settings['banner_text'] ); ?>" class="large-text" /></td>
-                    </tr>
-                    <tr>
-                        <th><label for="gesloten_dagen_banner_color"><?php esc_html_e( 'Banner kleur', 'gesloten-dagen' ); ?></label></th>
-                        <td><input type="color" id="gesloten_dagen_banner_color" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_color]" value="<?php echo esc_attr( $settings['banner_color'] ); ?>" style="width:60px; height:36px; padding:2px; cursor:pointer;" /></td>
-                    </tr>
-                </table>
-
-                <?php self::holidays_section( (array) $settings['holidays'] ); ?>
-
-                <!-- SECTION 2: Alcohol Age Verification -->
-                <hr />
-                <h2><?php esc_html_e( 'Leeftijdscontrole Alcohol (NVWA)', 'gesloten-dagen' ); ?></h2>
-                <p><?php esc_html_e( 'Conform de Alcoholwet moet bij elke online bestelling met alcohol de leeftijd van de koper worden geverifieerd.', 'gesloten-dagen' ); ?></p>
-
-                <table class="form-table" role="presentation">
-                    <tr>
-                        <th scope="row"><?php esc_html_e( 'Leeftijdscontrole actief', 'gesloten-dagen' ); ?></th>
-                        <td>
-                            <label>
+        <h2><?php esc_html_e( 'Vaste gesloten dagen', 'gesloten-dagen' ); ?></h2>
+        <p><?php esc_html_e( 'Selecteer op welke dagen bestellingen geblokkeerd moeten worden.', 'gesloten-dagen' ); ?></p>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th scope="row"><?php esc_html_e( 'Gesloten op', 'gesloten-dagen' ); ?></th>
+                <td>
+                    <fieldset>
+                        <?php foreach ( self::day_labels() as $num => $label ) : ?>
+                            <label style="display:inline-block; margin:0 18px 8px 0 !important;">
                                 <input type="checkbox"
-                                       name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check]"
-                                       value="1"
-                                       <?php checked( ! empty( $settings['alcohol_check'] ) ); ?>
+                                       name="<?php echo esc_attr( self::OPTION_KEY ); ?>[closed_days][]"
+                                       value="<?php echo esc_attr( $num ); ?>"
+                                       <?php checked( in_array( $num, (array) $settings['closed_days'], true ) ); ?>
                                 />
-                                <?php esc_html_e( 'Toon leeftijdsverificatie checkbox bij afrekenen', 'gesloten-dagen' ); ?>
+                                <?php echo esc_html( $label ); ?>
                             </label>
-                            <p class="description"><?php esc_html_e( 'Schakel uit als u geen alcoholhoudende dranken meer verkoopt.', 'gesloten-dagen' ); ?></p>
-                        </td>
-                    </tr>
-                    <?php self::alcohol_products_row( (array) $settings['alcohol_products'] ); ?>
-                    <tr>
-                        <th><label for="gesloten_dagen_alcohol_text"><?php esc_html_e( 'Checkbox tekst', 'gesloten-dagen' ); ?></label></th>
-                        <td>
-                            <textarea id="gesloten_dagen_alcohol_text"
-                                      name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check_text]"
-                                      class="large-text" rows="3"><?php echo esc_textarea( $settings['alcohol_check_text'] ); ?></textarea>
-                            <p class="description"><?php esc_html_e( 'Deze tekst verschijnt naast de checkbox op de afrekenpagina.', 'gesloten-dagen' ); ?></p>
-                        </td>
-                    </tr>
-                    <tr>
-                        <th><label for="gesloten_dagen_alcohol_error"><?php esc_html_e( 'Foutmelding', 'gesloten-dagen' ); ?></label></th>
-                        <td>
-                            <input type="text" id="gesloten_dagen_alcohol_error"
-                                   name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check_error]"
-                                   value="<?php echo esc_attr( $settings['alcohol_check_error'] ); ?>"
-                                   class="large-text" />
-                            <p class="description"><?php esc_html_e( 'Foutmelding als de klant de checkbox niet aanvinkt.', 'gesloten-dagen' ); ?></p>
-                        </td>
-                    </tr>
-                </table>
+                        <?php endforeach; ?>
+                    </fieldset>
+                </td>
+            </tr>
+        </table>
 
-                <?php submit_button( __( 'Opslaan', 'gesloten-dagen' ) ); ?>
-            </form>
+        <?php self::holidays_section( (array) $settings['holidays'] ); ?>
 
-            <hr />
-            <h2><?php esc_html_e( 'Voorbeeld banner', 'gesloten-dagen' ); ?></h2>
-            <div style="background:<?php echo esc_attr( $settings['banner_color'] ); ?>; color:#fff; text-align:center; padding:18px 20px; border-radius:6px; max-width:600px;">
-                <strong style="font-size:17px;"><?php echo esc_html( $settings['banner_title'] ); ?></strong><br />
-                <span style="font-size:14px; opacity:0.9;"><?php echo esc_html( $settings['banner_text'] ); ?></span>
-            </div>
-        </div>
+        <h2><?php esc_html_e( 'Melding op gesloten dagen', 'gesloten-dagen' ); ?></h2>
+        <p><?php esc_html_e( 'Op feestdagen maakt de plugin zelf een melding met de naam van de feestdag, in dezelfde kleur.', 'gesloten-dagen' ); ?></p>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th><label for="gesloten_dagen_banner_title"><?php esc_html_e( 'Banner titel', 'gesloten-dagen' ); ?></label></th>
+                <td><input type="text" id="gesloten_dagen_banner_title" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_title]" value="<?php echo esc_attr( $settings['banner_title'] ); ?>" class="regular-text" /></td>
+            </tr>
+            <tr>
+                <th><label for="gesloten_dagen_banner_text"><?php esc_html_e( 'Banner ondertekst', 'gesloten-dagen' ); ?></label></th>
+                <td><input type="text" id="gesloten_dagen_banner_text" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_text]" value="<?php echo esc_attr( $settings['banner_text'] ); ?>" class="large-text" /></td>
+            </tr>
+            <tr>
+                <th><label for="gesloten_dagen_banner_color"><?php esc_html_e( 'Banner kleur', 'gesloten-dagen' ); ?></label></th>
+                <td><input type="color" id="gesloten_dagen_banner_color" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[banner_color]" value="<?php echo esc_attr( $settings['banner_color'] ); ?>" style="width:60px; height:36px; padding:2px; cursor:pointer;" /></td>
+            </tr>
+            <tr>
+                <th scope="row"><?php esc_html_e( 'Voorbeeld', 'gesloten-dagen' ); ?></th>
+                <td>
+                    <div id="gesloten_dagen_example" style="background:<?php echo esc_attr( $settings['banner_color'] ); ?>; color:#fff; text-align:center; padding:18px 20px; border-radius:6px; max-width:600px;">
+                        <strong style="font-size:17px;"><?php echo esc_html( $settings['banner_title'] ); ?></strong><br />
+                        <span style="font-size:14px; opacity:0.9;"><?php echo esc_html( $settings['banner_text'] ); ?></span>
+                    </div>
+                    <script>
+                    (function() {
+                        var example = document.getElementById('gesloten_dagen_example');
+                        function follow(id, change) {
+                            document.getElementById(id).addEventListener('input', function(e) { change(e.target.value); });
+                        }
+                        follow('gesloten_dagen_banner_title', function(v) { example.querySelector('strong').textContent = v; });
+                        follow('gesloten_dagen_banner_text', function(v) { example.querySelector('span').textContent = v; });
+                        follow('gesloten_dagen_banner_color', function(v) { example.style.background = v; });
+                    })();
+                    </script>
+                </td>
+            </tr>
+        </table>
+
+        <h2><?php esc_html_e( 'Menupagina', 'gesloten-dagen' ); ?></h2>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th><label for="gesloten_dagen_menu_page"><?php esc_html_e( 'Menu / Bestel pagina', 'gesloten-dagen' ); ?></label></th>
+                <td>
+                    <?php wp_dropdown_pages( array(
+                        'name' => self::OPTION_KEY . '[menu_page_id]', 'id' => 'gesloten_dagen_menu_page',
+                        'selected' => (int) $settings['menu_page_id'],
+                        'show_option_none' => __( '-- WooCommerce Shop pagina --', 'gesloten-dagen' ),
+                        'option_none_value' => 0,
+                    ) ); ?>
+                    <p class="description"><?php esc_html_e( 'Op gesloten dagen gaan bezoekers van de winkelwagen en het afrekenen naar deze pagina. Ook staat hier de gesloten-melding.', 'gesloten-dagen' ); ?></p>
+                </td>
+            </tr>
+        </table>
+        <?php
+    }
+
+    public static function render_age_tab() {
+        $settings = self::get_settings();
+        ?>
+        <h2><?php esc_html_e( '18+ controle bij alcohol', 'gesloten-dagen' ); ?></h2>
+        <p><?php esc_html_e( 'Conform de Alcoholwet moet bij elke online bestelling met alcohol de leeftijd van de koper worden geverifieerd. De NVWA houdt hier toezicht op.', 'gesloten-dagen' ); ?></p>
+        <table class="form-table" role="presentation">
+            <tr>
+                <th scope="row"><?php esc_html_e( 'Leeftijdscontrole actief', 'gesloten-dagen' ); ?></th>
+                <td>
+                    <label>
+                        <input type="checkbox"
+                               name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check]"
+                               value="1"
+                               <?php checked( ! empty( $settings['alcohol_check'] ) ); ?>
+                        />
+                        <?php esc_html_e( 'Toon leeftijdsverificatie checkbox bij afrekenen', 'gesloten-dagen' ); ?>
+                    </label>
+                    <p class="description"><?php esc_html_e( 'Schakel uit als u geen alcoholhoudende dranken meer verkoopt.', 'gesloten-dagen' ); ?></p>
+                </td>
+            </tr>
+            <?php self::alcohol_products_row( (array) $settings['alcohol_products'] ); ?>
+            <tr>
+                <th><label for="gesloten_dagen_alcohol_text"><?php esc_html_e( 'Checkbox tekst', 'gesloten-dagen' ); ?></label></th>
+                <td>
+                    <textarea id="gesloten_dagen_alcohol_text"
+                              name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check_text]"
+                              class="large-text" rows="3"><?php echo esc_textarea( $settings['alcohol_check_text'] ); ?></textarea>
+                    <p class="description"><?php esc_html_e( 'Deze tekst verschijnt naast de checkbox op de afrekenpagina.', 'gesloten-dagen' ); ?></p>
+                </td>
+            </tr>
+            <tr>
+                <th><label for="gesloten_dagen_alcohol_error"><?php esc_html_e( 'Foutmelding', 'gesloten-dagen' ); ?></label></th>
+                <td>
+                    <input type="text" id="gesloten_dagen_alcohol_error"
+                           name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_check_error]"
+                           value="<?php echo esc_attr( $settings['alcohol_check_error'] ); ?>"
+                           class="large-text" />
+                    <p class="description"><?php esc_html_e( 'Foutmelding als de klant de checkbox niet aanvinkt.', 'gesloten-dagen' ); ?></p>
+                </td>
+            </tr>
+            <tr>
+                <th scope="row"><?php esc_html_e( 'Voorbeeld', 'gesloten-dagen' ); ?></th>
+                <td>
+                    <div id="gesloten_dagen_age_example" style="max-width:600px;"><?php self::age_box( 'disabled' ); ?></div>
+                    <script>
+                    document.getElementById('gesloten_dagen_alcohol_text').addEventListener('input', function(e) {
+                        document.querySelector('#gesloten_dagen_age_example span').textContent = e.target.value;
+                    });
+                    </script>
+                </td>
+            </tr>
+        </table>
         <?php
     }
 
@@ -1088,9 +1153,11 @@ class Gesloten_Dagen {
         <tr>
             <th scope="row"><?php esc_html_e( 'Alcoholhoudende producten', 'gesloten-dagen' ); ?></th>
             <td>
+                <div class="wc-settings-prevent-change-event"><?php // Searching is not a change to save ?>
                 <input type="search" id="gesloten_dagen_product_filter" class="regular-text"
                        placeholder="<?php esc_attr_e( 'Zoek op product of categorie', 'gesloten-dagen' ); ?>"
                        aria-label="<?php esc_attr_e( 'Zoek op product of categorie', 'gesloten-dagen' ); ?>" />
+                </div>
                 <fieldset id="gesloten_dagen_products" style="max-width:600px; max-height:260px; overflow:auto; margin-top:8px; padding:8px 12px; background:#fff; border:1px solid #c3c4c7;">
                     <?php foreach ( array_merge( $on, $off ) as $product ) :
                         $terms = get_the_terms( $product->ID, 'product_cat' );
@@ -1134,7 +1201,7 @@ class Gesloten_Dagen {
         $name    = self::format_date( self::today() );
         if ( $holiday && '' !== $holiday['name'] ) $name .= ' (' . $holiday['name'] . ')';
         echo '<div class="notice notice-warning"><p>';
-        echo '<strong>Gesloten Dagen voor WooCommerce:</strong> ';
+        echo '<strong>Horeca instellingen:</strong> ';
         printf( esc_html__( 'Het is vandaag %s. Bestellingen zijn geblokkeerd.', 'gesloten-dagen' ), esc_html( $name ) );
         echo '</p></div>';
     }
