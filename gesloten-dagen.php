@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.6
+ * Version: 3.0.7
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -89,6 +89,11 @@
  *   [FIX]    Menu-, winkel-, product- en categoriepagina's worden op gesloten
  *            dagen niet meer in de cache bewaard. Daardoor konden de
  *            bestelknoppen op de volgende open dag nog ontbreken
+ *
+ * v3.0.7 - Gewijzigde instellingen direct zichtbaar
+ *   [NEW]    De paginacache van WP Super Cache wordt geleegd als de
+ *            instellingen wijzigen. Een nieuwe sluitingsdag of tekst is
+ *            daardoor direct zichtbaar
  *
  * ============================================================================
  */
@@ -257,6 +262,11 @@ class Gesloten_Dagen {
 
         add_action( 'admin_menu', array( __CLASS__, 'add_admin_menu' ) );
         add_action( 'admin_init', array( __CLASS__, 'register_settings' ) );
+
+        // [v3.0.7] Not only in wp-admin: WP-CLI can change the settings too.
+        // WordPress runs these only when the saved value is new or different.
+        add_action( 'add_option_' . self::OPTION_KEY, array( __CLASS__, 'clear_page_cache' ) );
+        add_action( 'update_option_' . self::OPTION_KEY, array( __CLASS__, 'clear_page_cache' ) );
 
         // [v3.0] Must also run in cron and without WooCommerce
         add_filter( 'update_plugins_github.com', array( __CLASS__, 'check_update' ), 10, 3 );
@@ -713,6 +723,11 @@ class Gesloten_Dagen {
         register_setting( 'gesloten_dagen_group', self::OPTION_KEY, array(
             'sanitize_callback' => array( __CLASS__, 'sanitize_settings' ),
         ) );
+    }
+
+    /** WP Super Cache. Its optional argument is a site ID, so don't pass on what the hook gives. */
+    public static function clear_page_cache() {
+        if ( function_exists( 'wp_cache_clear_cache' ) ) wp_cache_clear_cache();
     }
 
     public static function sanitize_settings( $input ) {
