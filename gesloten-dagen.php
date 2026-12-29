@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Gesloten Dagen voor WooCommerce
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Gesloten Dagen.
- * Version: 3.0.7
+ * Version: 3.0.8
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -95,6 +95,13 @@
  *            instellingen wijzigen. Een nieuwe sluitingsdag of tekst is
  *            daardoor direct zichtbaar
  *
+ * v3.0.8 - 18+ controle alleen bij alcohol
+ *   [NEW]    Instelling "Alcoholhoudende producten": het 18+ vakje verschijnt en
+ *            is verplicht als een van deze producten in de winkelwagen zit.
+ *            Zonder selectie blijft het vakje bij elke bestelling verplicht
+ *   [CHANGE] Een vergeten 18+ vakje wordt rood, met de foutmelding eronder. Is
+ *            het de enige fout, dan scrolt de pagina ernaartoe
+ *
  * ============================================================================
  */
 
@@ -120,6 +127,8 @@ class Gesloten_Dagen {
             'holidays'             => array(),
             // [v2.3] Alcohol age verification
             'alcohol_check'        => true,
+            // [v3.0.8] Product IDs; empty = ask on every order
+            'alcohol_products'     => array(),
             'alcohol_check_text'   => 'Ik bevestig dat ik 18 jaar of ouder ben. Bij bezorging van alcoholhoudende dranken wordt mijn leeftijd gecontroleerd aan de hand van een geldig identiteitsbewijs.',
             'alcohol_check_error'  => 'U moet bevestigen dat u 18 jaar of ouder bent om een bestelling te plaatsen.',
         );
@@ -284,6 +293,7 @@ class Gesloten_Dagen {
         if ( ! empty( $settings['alcohol_check'] ) ) {
             add_action( 'woocommerce_review_order_before_submit', array( __CLASS__, 'alcohol_checkbox_html' ) );
             add_action( 'woocommerce_checkout_process', array( __CLASS__, 'alcohol_checkbox_validate' ) );
+            add_action( 'wp_footer', array( __CLASS__, 'alcohol_error_js' ), 999 );
         }
 
         // Cache-safe JS (every page load)
@@ -376,11 +386,21 @@ class Gesloten_Dagen {
     // [v2.3] ALCOHOL AGE VERIFICATION
     // =========================================================================
 
+    /** [v3.0.8] Used by the page and by the server check. When in doubt: ask. */
+    private static function needs_age_check() {
+        $products = self::get_settings()['alcohol_products'];
+        if ( ! $products || ! function_exists( 'WC' ) || ! WC()->cart ) return true;
+
+        // For a variation, product_id is the product it belongs to
+        return (bool) array_intersect( $products, array_column( WC()->cart->get_cart(), 'product_id' ) );
+    }
+
     /**
      * Add age verification checkbox to checkout, before the submit button.
-     * Runs on every checkout regardless of day (Alcoholwet requires it per order).
+     * Runs regardless of day (Alcoholwet requires it per order with alcohol).
      */
     public static function alcohol_checkbox_html() {
+        if ( ! self::needs_age_check() ) return;
         $settings = self::get_settings();
         $text     = esc_html( $settings['alcohol_check_text'] );
         ?>
@@ -403,10 +423,69 @@ class Gesloten_Dagen {
      * Cannot be bypassed by cookies, sessions, or auto-login (NVWA requirement).
      */
     public static function alcohol_checkbox_validate() {
-        if ( empty( $_POST['gesloten_dagen_alcohol_age_check'] ) ) {
+        if ( empty( $_POST['gesloten_dagen_alcohol_age_check'] ) && self::needs_age_check() ) {
             $settings = self::get_settings();
             wc_add_notice( esc_html( $settings['alcohol_check_error'] ), 'error' );
         }
+    }
+
+    /** [v3.0.8] After a failed order: mark the missed box and repeat the message below it. */
+    public static function alcohol_error_js() {
+        if ( ! is_checkout() ) return;
+        $message = self::get_settings()['alcohol_check_error'];
+        ?>
+        <style id="gesloten-dagen-alcohol-css">
+            .gesloten-dagen-alcohol-check.gesloten-dagen-missed { background: #ffebee !important; border-color: #b71c1c !important; }
+            .gesloten-dagen-missed input { outline: 2px solid #b71c1c; }
+            .gesloten-dagen-alcohol-error { display: block; margin-top: 8px; color: #b71c1c; font-size: 14px; font-weight: 700; }
+        </style>
+        <script id="gesloten-dagen-alcohol-js">
+        (function() {
+            var message = <?php echo wp_json_encode( $message, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
+
+            function init() {
+                var $ = window.jQuery;
+                if (!$) return;
+
+                function clear() {
+                    $('.gesloten-dagen-alcohol-error').remove();
+                    $('.gesloten-dagen-alcohol-check').removeClass('gesloten-dagen-missed')
+                        .find('input').removeAttr('aria-invalid aria-describedby');
+                }
+
+                // WooCommerce puts the messages on the page, scrolls to them and then triggers this
+                $(document.body).on('checkout_error', function() {
+                    clear();
+                    var notices = $('.woocommerce-NoticeGroup-checkout');
+                    if (notices.text().indexOf(message) === -1) return;
+
+                    var box = $('.gesloten-dagen-alcohol-check');
+                    if (!box.length) {
+                        // Alcohol was added in another tab: load the box
+                        $(document.body).trigger('update_checkout');
+                        return;
+                    }
+                    box.addClass('gesloten-dagen-missed').append(
+                        $('<span class="gesloten-dagen-alcohol-error" id="gesloten-dagen-alcohol-error"></span>').text(message)
+                    );
+                    var input = box.find('input').attr({ 'aria-invalid': 'true', 'aria-describedby': 'gesloten-dagen-alcohol-error' });
+
+                    // One message is not always in a list
+                    if (notices.find('li').length < 2) {
+                        input[0].focus({ preventScroll: true });
+                        $('html, body').stop(true).animate({
+                            scrollTop: Math.max(0, box.offset().top - (window.innerHeight - box.outerHeight()) / 2)
+                        }, 500);
+                    }
+                });
+                $(document.body).on('change', '#gesloten_dagen_alcohol_age_check', function() { if (this.checked) clear(); });
+            }
+
+            // Some themes load jQuery later
+            if (window.jQuery) init(); else window.addEventListener('load', init);
+        })();
+        </script>
+        <?php
     }
 
     // =========================================================================
@@ -756,6 +835,7 @@ class Gesloten_Dagen {
 
         // [v2.3] Alcohol settings
         $clean['alcohol_check']       = ! empty( $input['alcohol_check'] );
+        $clean['alcohol_products']    = array_values( array_unique( array_filter( array_map( 'intval', (array) ( $input['alcohol_products'] ?? array() ) ), function ( $id ) { return $id > 0; } ) ) );
         $clean['alcohol_check_text']  = sanitize_text_field( $input['alcohol_check_text'] ?? '' );
         if ( empty( $clean['alcohol_check_text'] ) ) $clean['alcohol_check_text'] = self::defaults()['alcohol_check_text'];
 
@@ -936,7 +1016,7 @@ class Gesloten_Dagen {
                 <!-- SECTION 2: Alcohol Age Verification -->
                 <hr />
                 <h2><?php esc_html_e( 'Leeftijdscontrole Alcohol (NVWA)', 'gesloten-dagen' ); ?></h2>
-                <p><?php esc_html_e( 'Conform de Alcoholwet moet bij elke online bestelling de leeftijd van de koper worden geverifieerd.', 'gesloten-dagen' ); ?></p>
+                <p><?php esc_html_e( 'Conform de Alcoholwet moet bij elke online bestelling met alcohol de leeftijd van de koper worden geverifieerd.', 'gesloten-dagen' ); ?></p>
 
                 <table class="form-table" role="presentation">
                     <tr>
@@ -953,6 +1033,7 @@ class Gesloten_Dagen {
                             <p class="description"><?php esc_html_e( 'Schakel uit als u geen alcoholhoudende dranken meer verkoopt.', 'gesloten-dagen' ); ?></p>
                         </td>
                     </tr>
+                    <?php self::alcohol_products_row( (array) $settings['alcohol_products'] ); ?>
                     <tr>
                         <th><label for="gesloten_dagen_alcohol_text"><?php esc_html_e( 'Checkbox tekst', 'gesloten-dagen' ); ?></label></th>
                         <td>
@@ -984,6 +1065,63 @@ class Gesloten_Dagen {
                 <span style="font-size:14px; opacity:0.9;"><?php echo esc_html( $settings['banner_text'] ); ?></span>
             </div>
         </div>
+        <?php
+    }
+
+    /** [v3.0.8] Checkbox list of all products, the selected ones first. */
+    private static function alcohol_products_row( $selected ) {
+        // Drafts too: a product that is hidden for a while must keep its tick
+        $products = get_posts( array(
+            'post_type'   => 'product',
+            'post_status' => array( 'publish', 'private', 'draft', 'pending', 'future' ),
+            'numberposts' => -1,
+            'orderby'     => 'title',
+            'order'       => 'ASC',
+        ) );
+        $on  = array();
+        $off = array();
+        foreach ( $products as $product ) {
+            if ( in_array( (int) $product->ID, $selected, true ) ) $on[] = $product;
+            else $off[] = $product;
+        }
+        ?>
+        <tr>
+            <th scope="row"><?php esc_html_e( 'Alcoholhoudende producten', 'gesloten-dagen' ); ?></th>
+            <td>
+                <input type="search" id="gesloten_dagen_product_filter" class="regular-text"
+                       placeholder="<?php esc_attr_e( 'Zoek op product of categorie', 'gesloten-dagen' ); ?>"
+                       aria-label="<?php esc_attr_e( 'Zoek op product of categorie', 'gesloten-dagen' ); ?>" />
+                <fieldset id="gesloten_dagen_products" style="max-width:600px; max-height:260px; overflow:auto; margin-top:8px; padding:8px 12px; background:#fff; border:1px solid #c3c4c7;">
+                    <?php foreach ( array_merge( $on, $off ) as $product ) :
+                        $terms = get_the_terms( $product->ID, 'product_cat' );
+                        $label = $product->post_title . ( is_array( $terms ) ? ' (' . implode( ', ', array_column( $terms, 'name' ) ) . ')' : '' );
+                        ?>
+                        <label style="display:block; margin-bottom:6px;">
+                            <input type="checkbox"
+                                   name="<?php echo esc_attr( self::OPTION_KEY ); ?>[alcohol_products][]"
+                                   value="<?php echo esc_attr( $product->ID ); ?>"
+                                   <?php checked( in_array( (int) $product->ID, $selected, true ) ); ?>
+                            />
+                            <?php echo esc_html( wp_specialchars_decode( $label, ENT_QUOTES ) ); ?>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <p class="description"><?php esc_html_e( 'Het 18+ vakje verschijnt alleen als een van deze producten in de winkelwagen zit. Niets geselecteerd: het vakje verschijnt bij elke bestelling. Vink nieuwe producten met alcohol hier ook aan.', 'gesloten-dagen' ); ?></p>
+                <script>
+                (function() {
+                    var filter = document.getElementById('gesloten_dagen_product_filter');
+                    filter.addEventListener('input', function() {
+                        var text = filter.value.trim().toLowerCase();
+                        document.querySelectorAll('#gesloten_dagen_products label').forEach(function(l) {
+                            l.style.display = l.textContent.toLowerCase().indexOf(text) > -1 ? 'block' : 'none';
+                        });
+                    });
+                    // Enter would save the settings
+                    filter.addEventListener('keydown', function(e) { if (e.key === 'Enter') e.preventDefault(); });
+                })();
+                </script>
+            </td>
+        </tr>
         <?php
     }
 
