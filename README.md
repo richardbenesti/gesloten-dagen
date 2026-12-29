@@ -20,5 +20,6 @@ Download the zip of an older version from Releases, then Plugins > Add Plugin > 
 - `closure()` and `is_closed_on()` decide if a date is closed. Everything else uses them.
 - The server blocks orders. The script in the footer only corrects the banner and buttons on cached pages. It can't restore buttons the server left out, so `prevent_caching()` keeps the menu, shop, product and category pages out of the cache on closed days.
 - `check_update()` reads `version.txt` from the latest release and the details popup reads `changelog.txt`; `build.sh` makes both. The repository must stay public for this to work.
+- Changed settings clear the page cache of WP Super Cache (`clear_page_cache()`). With another cache plugin, clear the cache yourself.
 - `tested` in `check_update()` is the newest WordPress version the plugin was tested with. Raise it only after a test; WordPress shows "Not tested" on newer versions.
 - The icon on the updates page is `assets/icon-256x256.png` on `main`, made from `assets/icon.svg`. Keep the file name: installed versions link to it.

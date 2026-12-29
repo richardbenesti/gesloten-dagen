@@ -18,7 +18,7 @@ function esc_attr_e( $s ) { echo esc_html( $s ); }
 function wp_json_encode( $v, $f = 0 ) { return json_encode( $v, $f ); }
 function sanitize_text_field( $s ) { return is_string( $s ) ? trim( strip_tags( $s ) ) : ''; }
 function sanitize_hex_color( $s ) { return preg_match( '/^#([a-f0-9]{3}){1,2}$/i', $s ) ? $s : ''; }
-function add_action( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; }
+function add_action( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; $GLOBALS['actions'][ $h ] = $c; }
 function add_filter( $h, $c, $p = 10 ) { $GLOBALS['hooks'][] = $h; }
 function remove_action() {}
 function add_settings_error( $a, $b, $m ) { $GLOBALS['errors'][] = $m; }
@@ -108,6 +108,21 @@ foreach ( array( 'server' => strip_tags( out( 'closed_css' ) ), 'js' => json_dec
     ok( "dish name visible, not clickable ($from)", css_for( $css, '.exfd-list-name a.exfd_modal_click' ), 'display: inline !important; pointer-events: none; cursor: default;' );
     foreach ( array( '.exfd_modal_click', 'button.exfd_modal_click', '.exwf-order-method', '.exfd-shopping-cart', '.exfd-cart-parent', '.exwf-mbnav', '#et-top-navigation .et-cart-info' ) as $sel ) ok( "$sel hidden ($from)", css_for( $css, $sel ), 'display: none !important;' );
 }
+// Changed settings clear the page cache
+/** Like WordPress: no hook when the value is the same, "add" when the option is new. */
+function save_option( $new ) {
+    $old = $GLOBALS['opt']; $GLOBALS['opt'] = $new;
+    if ( $old === $new ) return;
+    if ( $old ) call_user_func( $GLOBALS['actions']['update_option_gesloten_dagen'], $old, $new, 'gesloten_dagen' );
+    else        call_user_func( $GLOBALS['actions']['add_option_gesloten_dagen'], 'gesloten_dagen', $new );
+}
+$keep = $opt; $changed = array( 'banner_text' => 'Nieuw' ) + $opt;
+save_option( $changed ); ok( 'saving works without a cache plugin', $opt, $changed );
+if ( true ) { function wp_cache_clear_cache( ...$args ) { $GLOBALS['cleared'][] = $args; } } // Defined only from here on
+$cleared = array(); save_option( $keep ); ok( 'changed setting clears the cache once, no arguments', $cleared, array( array() ) );
+$cleared = array(); save_option( $C::sanitize_settings( $opt ) ); ok( 'unchanged save keeps the cache', $cleared, array() );
+$opt = array(); save_option( $keep ); ok( 'first save clears the cache once', $cleared, array( array() ) );
+$cleared = array(); $C::init(); out( 'closed_css' ); out( 'cache_safe_js' ); ok( 'page view keeps the cache', $cleared, array() );
 // Settings link on the plugins page
 ok( 'settings link hook', in_array( 'plugin_action_links_gesloten-dagen/gesloten-dagen.php', $hooks, true ), true );
 $links = array( 'deactivate' => 'x' );
