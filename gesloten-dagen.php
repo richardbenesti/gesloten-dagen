@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Horeca instellingen
  * Description: Blokkeert WooCommerce bestellingen op vaste sluitingsdagen en feestdagen en biedt leeftijdscontrole voor alcoholverkoop conform de Alcoholwet. Instelbaar via WooCommerce > Instellingen.
- * Version: 3.1.0
+ * Version: 3.2.0
  * Author: Richard Benesti
  * License: GPL v2 or later
  * Text Domain: gesloten-dagen
@@ -110,6 +110,15 @@
  *            verandert mee tijdens het typen. Het 18+ vakje heeft ook een voorbeeld
  *   [FIX]    Winkelmanagers kunnen de instellingen nu ook opslaan
  *
+ * v3.2.0 - Tab "Bestellen"
+ *   [NEW]    Instelling "Klant moet zelf een tijd kiezen": bij het afrekenen
+ *            staat eerst "Kies een tijd" in plaats van het eerste tijdvak
+ *   [NEW]    Instelling "Verberg de kortingscode bij het afrekenen". Kortingen
+ *            blijven werken
+ *   [NEW]    Instelling "Vang een verlopen winkelwagen op": een duidelijke
+ *            melding als een gerecht niet meer in de winkelwagen staat
+ *   [CHANGE] De drie nieuwe instellingen staan uit na de update
+ *
  * ============================================================================
  */
 
@@ -128,6 +137,7 @@ class Gesloten_Dagen {
     const TABS = array(
         'gesloten-dagen'    => array( 'closed_days', 'holidays', 'banner_title', 'banner_text', 'banner_color', 'menu_page_id' ),
         'leeftijdscontrole' => array( 'alcohol_check', 'alcohol_products', 'alcohol_check_text', 'alcohol_check_error' ),
+        'bestellen'         => array( 'require_time_slot', 'hide_coupon', 'cart_guard' ),
     );
 
     private static function defaults() {
@@ -145,6 +155,10 @@ class Gesloten_Dagen {
             'alcohol_products'     => array(),
             'alcohol_check_text'   => 'Ik bevestig dat ik 18 jaar of ouder ben. Bij bezorging van alcoholhoudende dranken wordt mijn leeftijd gecontroleerd aan de hand van een geldig identiteitsbewijs.',
             'alcohol_check_error'  => 'U moet bevestigen dat u 18 jaar of ouder bent om een bestelling te plaatsen.',
+            // [v3.2] Ordering, off until the owner turns it on
+            'require_time_slot'    => false,
+            'hide_coupon'          => false,
+            'cart_guard'           => false,
         );
     }
 
@@ -287,8 +301,10 @@ class Gesloten_Dagen {
         add_filter( 'woocommerce_settings_tabs_array', array( __CLASS__, 'add_tabs' ), 50 );
         add_action( 'woocommerce_settings_gesloten-dagen', array( __CLASS__, 'render_closed_tab' ) );
         add_action( 'woocommerce_settings_leeftijdscontrole', array( __CLASS__, 'render_age_tab' ) );
+        add_action( 'woocommerce_settings_bestellen', array( __CLASS__, 'render_order_tab' ) );
         add_action( 'woocommerce_update_options_gesloten-dagen', array( __CLASS__, 'save_closed_tab' ) );
         add_action( 'woocommerce_update_options_leeftijdscontrole', array( __CLASS__, 'save_age_tab' ) );
+        add_action( 'woocommerce_update_options_bestellen', array( __CLASS__, 'save_order_tab' ) );
         add_action( 'admin_menu', array( __CLASS__, 'redirect_old_page' ) );
 
         // [v3.0.7] Not only in wp-admin: WP-CLI can change the settings too.
@@ -313,6 +329,19 @@ class Gesloten_Dagen {
             add_action( 'woocommerce_review_order_before_submit', array( __CLASS__, 'alcohol_checkbox_html' ) );
             add_action( 'woocommerce_checkout_process', array( __CLASS__, 'alcohol_checkbox_validate' ) );
             add_action( 'wp_footer', array( __CLASS__, 'alcohol_error_js' ), 999 );
+        }
+
+        // [v3.2] Ordering (also on all days)
+        if ( ! empty( $settings['require_time_slot'] ) ) {
+            add_action( 'wp_footer', array( __CLASS__, 'time_slot_js' ), 100 );
+        }
+        if ( ! empty( $settings['hide_coupon'] ) ) {
+            add_action( 'init', array( __CLASS__, 'remove_coupon_form' ) );
+            add_filter( 'woocommerce_cart_totals_coupon_html', array( __CLASS__, 'remove_coupon_link' ), 99 );
+        }
+        if ( ! empty( $settings['cart_guard'] ) ) {
+            add_action( 'wp_ajax_exwf_update_quantity', array( __CLASS__, 'guard_update_quantity' ), 1 );
+            add_action( 'wp_ajax_nopriv_exwf_update_quantity', array( __CLASS__, 'guard_update_quantity' ), 1 );
         }
 
         // Cache-safe JS (every page load)
@@ -507,6 +536,63 @@ class Gesloten_Dagen {
         })();
         </script>
         <?php
+    }
+
+    // =========================================================================
+    // [v3.2] ORDERING (runs on ALL days, each part has its own setting)
+    // =========================================================================
+
+    /** The time field of the WooCommerce Food plugin starts empty, so the customer has to choose. */
+    public static function time_slot_js() {
+        if ( ! is_checkout() || is_order_received_page() ) return;
+        $label = __( 'Kies een tijd', 'gesloten-dagen' );
+        ?>
+        <script id="gesloten-dagen-time-slot-js">
+        jQuery(function($) {
+            var label = <?php echo wp_json_encode( $label, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
+            var chosen = '';
+
+            function addPlaceholder() {
+                $('select[name="exwfood_time_deli"]').each(function() {
+                    var $s = $(this);
+                    if ($s.find('option.gd-tslot-ph').length) return;
+                    $s.prepend($('<option value="" class="gd-tslot-ph"></option>').text(label));
+                    $s.attr('required', 'required');
+                    var keep = chosen && $s.find('option').filter(function() { return this.value === chosen; }).length;
+                    $s.val(keep ? chosen : '');
+                });
+            }
+
+            // WooCommerce redraws the checkout after each change; "chosen" survives that
+            $(document.body).on('change', 'select[name="exwfood_time_deli"]', function() { chosen = $(this).val(); });
+            $(document.body).on('updated_checkout', addPlaceholder);
+            addPlaceholder();
+        });
+        </script>
+        <?php
+    }
+
+    /** Runs on init: WooCommerce adds the form after plugins_loaded. */
+    public static function remove_coupon_form() {
+        remove_action( 'woocommerce_before_checkout_form', 'woocommerce_checkout_coupon_form', 10 );
+    }
+
+    /** Only the link goes; the discount itself stays. */
+    public static function remove_coupon_link( $html ) {
+        return preg_replace( '#\s*<a[^>]*woocommerce-remove-coupon[^>]*>.*?</a>#s', '', $html ) ?? $html;
+    }
+
+    /**
+     * Runs before the handler of the WooCommerce Food plugin, which crashes when
+     * the item is no longer in the cart. That plugin styles .exfd-out-notice.
+     */
+    public static function guard_update_quantity() {
+        if ( ! WC()->cart ) return;
+        $key  = isset( $_POST['key'] ) ? wc_clean( wp_unslash( $_POST['key'] ) ) : '';
+        $item = $key && is_string( $key ) ? WC()->cart->get_cart_item( $key ) : array();
+        if ( empty( $item ) || empty( $item['data'] ) ) {
+            wp_send_json( array( 'message' => '<div class="exfd-out-notice">' . esc_html__( 'Je winkelwagen is bijgewerkt. Voeg je gerechten opnieuw toe.', 'gesloten-dagen' ) . '</div>' ) );
+        }
     }
 
     // =========================================================================
@@ -804,6 +890,7 @@ class Gesloten_Dagen {
     public static function add_tabs( $tabs ) {
         $tabs['gesloten-dagen']    = __( 'Gesloten dagen', 'gesloten-dagen' );
         $tabs['leeftijdscontrole'] = __( '18+ controle', 'gesloten-dagen' );
+        $tabs['bestellen']         = __( 'Bestellen', 'gesloten-dagen' );
         return $tabs;
     }
 
@@ -832,6 +919,10 @@ class Gesloten_Dagen {
         self::save_tab( 'leeftijdscontrole' );
     }
 
+    public static function save_order_tab() {
+        self::save_tab( 'bestellen' );
+    }
+
     /** WooCommerce has checked the nonce and the user before this runs. */
     private static function save_tab( $tab ) {
         $input = wp_unslash( $_POST[ self::OPTION_KEY ] ?? array() );
@@ -840,7 +931,7 @@ class Gesloten_Dagen {
 
     /**
      * The settings with the fields of one tab replaced. A field that was not
-     * sent is an unticked box; the fields of the other tab keep their value.
+     * sent is an unticked box; the fields of the other tabs keep their value.
      */
     private static function merge_tab( $tab, $input ) {
         $settings = self::get_settings();
@@ -885,6 +976,8 @@ class Gesloten_Dagen {
 
         $clean['alcohol_check_error'] = sanitize_text_field( $input['alcohol_check_error'] ?? '' );
         if ( empty( $clean['alcohol_check_error'] ) ) $clean['alcohol_check_error'] = self::defaults()['alcohol_check_error'];
+
+        foreach ( self::TABS['bestellen'] as $field ) $clean[ $field ] = ! empty( $input[ $field ] );
 
         return $clean;
     }
@@ -1129,6 +1222,36 @@ class Gesloten_Dagen {
                     </script>
                 </td>
             </tr>
+        </table>
+        <?php
+    }
+
+    public static function render_order_tab() {
+        $settings = self::get_settings();
+        $rows     = array(
+            'require_time_slot' => array( __( 'Tijdvak', 'gesloten-dagen' ), __( 'Klant moet zelf een tijd kiezen', 'gesloten-dagen' ), __( 'Bij het afrekenen staat eerst "Kies een tijd" in plaats van automatisch het eerste tijdvak.', 'gesloten-dagen' ) ),
+            'hide_coupon'       => array( __( 'Kortingscode', 'gesloten-dagen' ), __( 'Verberg de kortingscode bij het afrekenen', 'gesloten-dagen' ), __( 'Het invulveld verdwijnt en een automatische korting kan niet worden weggehaald.', 'gesloten-dagen' ) ),
+            'cart_guard'        => array( __( 'Winkelwagen', 'gesloten-dagen' ), __( 'Vang een verlopen winkelwagen op', 'gesloten-dagen' ), __( 'Klanten krijgen een duidelijke melding als een gerecht niet meer in de winkelwagen staat.', 'gesloten-dagen' ) ),
+        );
+        ?>
+        <h2><?php esc_html_e( 'Bestellen', 'gesloten-dagen' ); ?></h2>
+        <table class="form-table" role="presentation">
+            <?php foreach ( $rows as $field => list( $title, $label, $description ) ) : ?>
+            <tr>
+                <th scope="row"><?php echo esc_html( $title ); ?></th>
+                <td>
+                    <label>
+                        <input type="checkbox"
+                               name="<?php echo esc_attr( self::OPTION_KEY . "[$field]" ); ?>"
+                               value="1"
+                               <?php checked( ! empty( $settings[ $field ] ) ); ?>
+                        />
+                        <?php echo esc_html( $label ); ?>
+                    </label>
+                    <p class="description"><?php echo esc_html( $description ); ?></p>
+                </td>
+            </tr>
+            <?php endforeach; ?>
         </table>
         <?php
     }
